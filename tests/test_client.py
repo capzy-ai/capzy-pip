@@ -145,15 +145,10 @@ def test_polls_survive_a_gateway_error():
 
 
 @responses.activate
-def test_reports_and_balance():
-    responses.post(f"{API}/reportCorrectCaptcha", json={"errorId": 0})
-    responses.post(f"{API}/reportIncorrectCaptcha", json={"errorId": 0})
+def test_balance():
     responses.post(f"{API}/getBalance", json={"errorId": 0, "balance": 1.5})
-    c = CapzyClient("k")
-    c.report_correct("a")
-    c.report_incorrect("b")
-    assert c.get_balance() == 1.5
-    assert [body(x)["taskId"] for x in responses.calls[:2]] == ["a", "b"]
+    assert CapzyClient("k").get_balance() == 1.5
+    assert body(responses.calls[0]) == {"clientKey": "k"}
 
 
 @responses.activate

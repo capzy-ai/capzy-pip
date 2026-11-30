@@ -149,8 +149,7 @@ class Solution(dict):
     """The ``solution`` object of a finished task.
 
     It is a plain ``dict`` (so ``solution["token"]`` works as before) that also
-    remembers which task produced it, for ``report_correct`` /
-    ``report_incorrect``.
+    remembers which task produced it.
 
     Attributes:
         task_id: id of the task that produced this solution (None for answers
@@ -299,17 +298,6 @@ class CapzyClient:
         body = self._post("getBalance", {"clientKey": self.api_key}, idempotent=True)
         return float(body.get("balance", 0.0))
 
-    def report_correct(self, task_id: str) -> None:
-        """Tell Capzy the target site ACCEPTED this solution. Optional, but it
-        improves routing for your traffic."""
-        self._post("reportCorrectCaptcha",
-                   {"clientKey": self.api_key, "taskId": task_id}, idempotent=True)
-
-    def report_incorrect(self, task_id: str) -> None:
-        """Tell Capzy the target site REJECTED this solution."""
-        self._post("reportIncorrectCaptcha",
-                   {"clientKey": self.api_key, "taskId": task_id}, idempotent=True)
-
     # Internals
 
     def _post(self, path: str, body: Mapping[str, Any], *, idempotent: bool,
@@ -417,9 +405,3 @@ class AsyncCapzyClient:
 
     async def get_balance(self) -> float:
         return await asyncio.to_thread(self.sync.get_balance)
-
-    async def report_correct(self, task_id: str) -> None:
-        await asyncio.to_thread(self.sync.report_correct, task_id)
-
-    async def report_incorrect(self, task_id: str) -> None:
-        await asyncio.to_thread(self.sync.report_incorrect, task_id)

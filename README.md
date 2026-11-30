@@ -186,8 +186,6 @@ capzy.solve(type="...", poll_interval=1.0, max_wait=180.0, ...)
 | `create_task(type=..., **params)` | `createTask` | raw response, including `taskId` |
 | `get_task_result(task_id)` | `getTaskResult` | raw response with `status` |
 | `get_balance()` | `getBalance` | balance in USD |
-| `report_correct(task_id)` | `reportCorrectCaptcha` | `None` |
-| `report_incorrect(task_id)` | `reportIncorrectCaptcha` | `None` |
 
 `AsyncCapzyClient` exposes the same methods as coroutines.
 

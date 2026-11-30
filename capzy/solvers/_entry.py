@@ -31,28 +31,22 @@ FATAL_ERROR_CODES = frozenset({
 })
 
 
-def _solver(api_key: Optional[str], client: Any, solve_fn: Optional[Callable[..., dict]],
-            report: bool):
+def _solver(api_key: Optional[str], client: Any, solve_fn: Optional[Callable[..., dict]]):
     if client is not None and not isinstance(client, CapzyClient) and hasattr(client, "sync"):
         client = client.sync  # AsyncCapzyClient
-    solve, rep = resolve_solver(api_key, client, solve_fn)
-    return solve, (rep if report else (lambda task_id, correct: None))
+    return resolve_solver(api_key, client, solve_fn)
 
 
-async def run_playwright_async(page, flow, *, api_key=None, client=None, solve_fn=None,
-                               report=True):
-    solve, rep = _solver(api_key, client, solve_fn, report)
-    return await run_async(flow, _AsyncDriver(page), solve, rep)
+async def run_playwright_async(page, flow, *, api_key=None, client=None, solve_fn=None):
+    return await run_async(flow, _AsyncDriver(page), _solver(api_key, client, solve_fn))
 
 
-def run_playwright(page, flow, *, api_key=None, client=None, solve_fn=None, report=True):
-    solve, rep = _solver(api_key, client, solve_fn, report)
-    return run_sync(flow, _PlaywrightSyncDriver(page), solve, rep)
+def run_playwright(page, flow, *, api_key=None, client=None, solve_fn=None):
+    return run_sync(flow, _PlaywrightSyncDriver(page), _solver(api_key, client, solve_fn))
 
 
-def run_selenium(driver, flow, *, api_key=None, client=None, solve_fn=None, report=True):
-    solve, rep = _solver(api_key, client, solve_fn, report)
-    return run_sync(flow, _SeleniumDriver(driver), solve, rep)
+def run_selenium(driver, flow, *, api_key=None, client=None, solve_fn=None):
+    return run_sync(flow, _SeleniumDriver(driver), _solver(api_key, client, solve_fn))
 
 
 def driver_kind(target) -> str:

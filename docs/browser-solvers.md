@@ -144,7 +144,7 @@ outcome = await tiktok.solve(page, captcha_type="3d")    # or force one
 | `icon` | Sends the image and the instruction text, clicks the icons in order, then Confirm. |
 
 Options: `captcha_type`, `max_attempts`, `wait_timeout`, `refresh`,
-`on_attempt`, `report`, `task_type` (default `TikTokCaptchaTaskProxyLess`).
+`on_attempt`, `task_type` (default `TikTokCaptchaTaskProxyLess`).
 
 The same widget protects CapCut, Lark and Douyin; the helper works there too.
 
@@ -176,8 +176,8 @@ Shopee is region-locked. Browse each regional site (shopee.co.id,
 shopee.com.br, shopee.com.mx, shopee.tw, ...) from an IP in that country, or
 the slider may never appear.
 
-Options: `max_attempts`, `wait_timeout`, `refresh`, `on_attempt`, `report`,
-`task_type` (default `ShopeeSliderTaskProxyLess`).
+Options: `max_attempts`, `wait_timeout`, `refresh`, `on_attempt`, `task_type`
+(default `ShopeeSliderTaskProxyLess`).
 
 ## Shein
 
@@ -192,14 +192,8 @@ waits for the icon challenge, captures the scene and the reference bar, clicks
 the icons in the order the bar shows and presses Confirm. Regions that serve a
 slide puzzle instead are handled automatically.
 
-Options: `max_attempts`, `wait_timeout`, `on_attempt`, `report`, `task_type`
-(default `SheinCaptchaTask`).
-
-## Outcome reporting
-
-With `report=True` (the default) the helper tells Capzy whether each answer
-was accepted, using `report_correct` / `report_incorrect`. Reports are free and
-help improve accuracy for your traffic. Pass `report=False` to turn them off.
+Options: `max_attempts`, `wait_timeout`, `on_attempt`, `task_type` (default
+`SheinCaptchaTask`).
 
 ## Tips
 

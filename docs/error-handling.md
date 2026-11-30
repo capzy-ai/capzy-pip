@@ -44,8 +44,8 @@ backoff (1 s, 2 s, 4 s, then 8 s, plus a little jitter):
 * capacity limits: `ERROR_NO_SLOT_AVAILABLE`, `ERROR_CONCURRENT_LIMIT`,
   `ERROR_MAX_TASKS_REACHED`, `ERROR_CATEGORY_CONCURRENCY_CAP`,
   `ERROR_RATE_LIMITED`;
-* network errors and HTTP 429 / 5xx on `getTaskResult`, `getBalance` and the
-  report calls, which are safe to repeat;
+* network errors and HTTP 429 / 5xx on `getTaskResult` and `getBalance`,
+  which are safe to repeat;
 * on `createTask`, only failures that happened before the request reached the
   server (DNS failure, connection refused, connect timeout) and HTTP 429 / 503.
 

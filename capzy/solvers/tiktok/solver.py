@@ -30,7 +30,7 @@ from typing import Any, Callable, Optional
 from capzy.client import CapzyClient
 from capzy.exceptions import ApiError, CapzyError
 from capzy.solvers import _entry
-from capzy.solvers._flow import Eval, FetchImage, Report, Sleep, Solve
+from capzy.solvers._flow import Eval, FetchImage, Sleep, Solve
 from capzy.solvers._motion import click, open_loop_drag, servo_drag
 from capzy.solvers._outcome import Attempt, OnAttempt, SolveOutcome, notify
 
@@ -350,8 +350,6 @@ def flow(*, captcha_type: Optional[str] = None, max_attempts: int = 3,
             attempt.passed = verdict == "passed"
             if not attempt.passed:
                 attempt.error = "rejected by TikTok"
-            if attempt.task_id:
-                yield Report(attempt.task_id, attempt.passed)
 
         outcome.attempts.append(attempt)
         keep_going = notify(on_attempt, attempt)
@@ -381,8 +379,6 @@ _DOC_ARGS = """
             rejected challenge stays on screen (default True).
         on_attempt: called with each :class:`~capzy.solvers.Attempt`. Return
             False from it to stop retrying.
-        report: tell Capzy whether each answer was accepted (default True).
-            Reports are free and improve accuracy for your traffic.
         task_type: Capzy task type (default ``TikTokCaptchaTaskProxyLess``).
         solve_fn: replace the API call, for tests.
 
@@ -406,7 +402,7 @@ def _flow_kwargs(captcha_type, max_attempts, retries, wait_timeout, refresh,
 async def solve_playwright_async(
     page, *, api_key: Optional[str] = None, client: Optional[CapzyClient] = None,
     captcha_type: Optional[str] = None, max_attempts: int = 3, wait_timeout: float = 15.0,
-    refresh: bool = True, on_attempt: OnAttempt = None, report: bool = True,
+    refresh: bool = True, on_attempt: OnAttempt = None,
     task_type: str = TASK_TYPE, solve_fn: Optional[Callable[..., dict]] = None,
     retries: Optional[int] = None,
 ) -> SolveOutcome:
@@ -414,13 +410,13 @@ async def solve_playwright_async(
     f = flow(**_flow_kwargs(captcha_type, max_attempts, retries, wait_timeout, refresh,
                             task_type, on_attempt))
     return await _entry.run_playwright_async(page, f, api_key=api_key, client=client,
-                                             solve_fn=solve_fn, report=report)
+                                             solve_fn=solve_fn)
 
 
 def solve_playwright(
     page, *, api_key: Optional[str] = None, client: Optional[CapzyClient] = None,
     captcha_type: Optional[str] = None, max_attempts: int = 3, wait_timeout: float = 15.0,
-    refresh: bool = True, on_attempt: OnAttempt = None, report: bool = True,
+    refresh: bool = True, on_attempt: OnAttempt = None,
     task_type: str = TASK_TYPE, solve_fn: Optional[Callable[..., dict]] = None,
     retries: Optional[int] = None,
 ) -> SolveOutcome:
@@ -428,13 +424,13 @@ def solve_playwright(
     f = flow(**_flow_kwargs(captcha_type, max_attempts, retries, wait_timeout, refresh,
                             task_type, on_attempt))
     return _entry.run_playwright(page, f, api_key=api_key, client=client,
-                                 solve_fn=solve_fn, report=report)
+                                 solve_fn=solve_fn)
 
 
 def solve_selenium(
     driver, *, api_key: Optional[str] = None, client: Optional[CapzyClient] = None,
     captcha_type: Optional[str] = None, max_attempts: int = 3, wait_timeout: float = 15.0,
-    refresh: bool = True, on_attempt: OnAttempt = None, report: bool = True,
+    refresh: bool = True, on_attempt: OnAttempt = None,
     task_type: str = TASK_TYPE, solve_fn: Optional[Callable[..., dict]] = None,
     retries: Optional[int] = None,
 ) -> SolveOutcome:
@@ -442,7 +438,7 @@ def solve_selenium(
     f = flow(**_flow_kwargs(captcha_type, max_attempts, retries, wait_timeout, refresh,
                             task_type, on_attempt))
     return _entry.run_selenium(driver, f, api_key=api_key, client=client,
-                               solve_fn=solve_fn, report=report)
+                               solve_fn=solve_fn)
 
 
 def solve(page_or_driver, **kwargs):

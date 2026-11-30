@@ -141,16 +141,6 @@ asyncio.run(main())
 
 Cancelling the coroutine stops polling.
 
-## Reporting results
-
-After you submit a solution to the target site, you can tell Capzy whether the
-site accepted it. Reporting is optional and helps us route your traffic.
-
-```python
-capzy.report_correct(solution.task_id)     # the site accepted the solution
-capzy.report_incorrect(solution.task_id)   # the site rejected it
-```
-
 ## Lower-level methods
 
 `solve()` is built from methods you can also call directly, for example to
@@ -189,8 +179,6 @@ print("balance:", capzy.get_balance())
 | `create_task(type=..., **params)` | `createTask` | the raw response, including `taskId` |
 | `get_task_result(task_id)` | `getTaskResult` | the raw response; `status` is `processing`, `ready` or `failed` |
 | `get_balance()` | `getBalance` | balance in USD, as a `float` |
-| `report_correct(task_id)` | `reportCorrectCaptcha` | `None` |
-| `report_incorrect(task_id)` | `reportIncorrectCaptcha` | `None` |
 
 `get_task_result()` returns a failed task as a normal response instead of
 raising, so you can inspect `errorCode` yourself.

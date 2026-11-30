@@ -80,13 +80,6 @@ class Solve:
     params: dict
 
 
-@dataclass(frozen=True)
-class Report:
-    """Report a task's outcome to Capzy. Best effort, never raises."""
-    task_id: str
-    correct: bool
-
-
 Flow = Generator[Any, Any, Any]
 
 _FETCH_JS = """async (u) => { try {
@@ -116,29 +109,20 @@ def _http_get_b64(src: str, user_agent: Optional[str]) -> Optional[str]:
 
 def resolve_solver(api_key: Optional[str], client: Optional[CapzyClient],
                    solve_fn: Optional[Callable[..., dict]]):
-    """Return ``(solve, report)`` callables from the caller's arguments.
+    """Return the callable that solves a task, from the caller's arguments.
 
     Precedence: an explicit ``solve_fn`` (used in tests), then ``client``,
     then a new client from ``api_key`` or the CAPZY_API_KEY environment variable.
     """
     if solve_fn is not None:
-        return solve_fn, (lambda task_id, correct: None)
-    cl = client or CapzyClient(api_key)
-
-    def report(task_id: str, correct: bool) -> None:
-        try:
-            (cl.report_correct if correct else cl.report_incorrect)(task_id)
-        except Exception:
-            pass
-
-    return cl.solve, report
+        return solve_fn
+    return (client or CapzyClient(api_key)).solve
 
 
 # Runners ----------------------------------------------------------------
 
 
-def run_sync(flow: Flow, driver: "_SyncDriver", solve: Callable[..., dict],
-             report: Callable[[str, bool], None]) -> Any:
+def run_sync(flow: Flow, driver: "_SyncDriver", solve: Callable[..., dict]) -> Any:
     result: Any = None
     error: Optional[BaseException] = None
     while True:
@@ -150,16 +134,13 @@ def run_sync(flow: Flow, driver: "_SyncDriver", solve: Callable[..., dict],
         try:
             if isinstance(cmd, Solve):
                 result = solve(type=cmd.type, **cmd.params)
-            elif isinstance(cmd, Report):
-                report(cmd.task_id, cmd.correct)
             else:
                 result = driver.execute(cmd)
         except Exception as exc:  # handed back to the flow
             error = exc
 
 
-async def run_async(flow: Flow, driver: "_AsyncDriver", solve: Callable[..., dict],
-                    report: Callable[[str, bool], None]) -> Any:
+async def run_async(flow: Flow, driver: "_AsyncDriver", solve: Callable[..., dict]) -> Any:
     result: Any = None
     error: Optional[BaseException] = None
     while True:
@@ -173,8 +154,6 @@ async def run_async(flow: Flow, driver: "_AsyncDriver", solve: Callable[..., dic
                 # The SDK client is synchronous; keep the event loop free while
                 # it polls so the page keeps running.
                 result = await asyncio.to_thread(solve, type=cmd.type, **cmd.params)
-            elif isinstance(cmd, Report):
-                await asyncio.to_thread(report, cmd.task_id, cmd.correct)
             else:
                 result = await driver.execute(cmd)
         except Exception as exc:

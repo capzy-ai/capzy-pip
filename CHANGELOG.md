@@ -4,6 +4,15 @@ All notable changes to `capzy` are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 follows [Semantic Versioning](https://semver.org/).
 
+## [0.1.1] - 2026-11-30
+
+### Removed
+
+- `report_correct()` and `report_incorrect()` on `CapzyClient` and
+  `AsyncCapzyClient`.
+- The browser solvers no longer report each attempt's outcome to Capzy, and
+  their `report` option is gone.
+
 ## [0.1.0] - 2026-11-30
 
 ### Added
