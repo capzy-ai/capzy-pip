@@ -16,8 +16,9 @@ follows [Semantic Versioning](https://semver.org/).
   retrying.
 - TikTok: rotate, slide, 3D and icon challenges, detected from the current
   widget markup. Slide puzzles are placed with a closed-loop drag.
-- Shopee: closed-loop drag onto the gap that works at any rendered size, and a
-  free retry on the next ranked answer when Shopee keeps the same puzzle.
+- Shopee: closed-loop drag onto the gap that works at any rendered size. After
+  a rejected drag the retry is the next puzzle Shopee loads (the helper clicks
+  refresh if the rejected one stays up); a rejected puzzle is never re-solved.
 - `CapzyClient()` reads the API key from the `CAPZY_API_KEY` environment
   variable when none is passed.
 - `proxy="http://user:pass@host:port"` (or `host:port:user:pass`) on any task.

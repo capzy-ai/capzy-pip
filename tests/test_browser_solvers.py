@@ -205,27 +205,38 @@ def shopee_answer(*xs):
             "candidates": [{"x": x, "proportion": round(x / NAT_W, 4)} for x in xs]}
 
 
-def test_shopee_first_candidate(browser):
+def test_shopee_first_puzzle(browser):
     browser.open(url("shopee.html", gap=GAP))
     api = FakeApi(shopee_answer(GAP, DECOY))
     out = browser.run(shopee, solve_fn=api)
-    assert out.solved, browser.mock()["log"]
+    assert out.solved and len(out.attempts) == 1, browser.mock()["log"]
     task, params = api.calls[0]
     assert task == "ShopeeSliderTaskProxyLess"
     assert params["image"] and params["piece_image"] and not params["image"].startswith("data:")
 
 
-def test_shopee_tries_the_second_candidate_without_a_new_solve(browser):
-    browser.open(url("shopee.html", gap=GAP, onreject="same"))
-    api = FakeApi(shopee_answer(DECOY, GAP))
-    out = browser.run(shopee, solve_fn=api)
-    assert out.solved, browser.mock()["log"]
-    assert [(a.candidate, a.passed) for a in out.attempts] == [(0, False), (1, True)]
-    assert len(api.calls) == 1
-
-
-def test_shopee_solves_the_new_puzzle_after_a_rejection(browser):
+def test_shopee_retries_on_the_next_puzzle_shopee_loads(browser):
     browser.open(url("shopee.html", gap=GAP, reject=1, onreject="new"))
     api = FakeApi(shopee_answer(GAP, DECOY))
     out = browser.run(shopee, solve_fn=api)
+    assert out.solved, browser.mock()["log"]
+    assert [a.passed for a in out.attempts] == [False, True] and len(api.calls) == 2
+    assert out.attempts[0].error == "rejected by Shopee"
+
+
+def test_shopee_refreshes_when_the_rejected_puzzle_stays(browser):
+    browser.open(url("shopee.html", gap=GAP, reject=1, onreject="same"))
+    api = FakeApi(shopee_answer(GAP, DECOY))
+    out = browser.run(shopee, solve_fn=api)
     assert out.solved and len(api.calls) == 2, browser.mock()["log"]
+    assert any(e.get("refresh") for e in browser.mock()["log"])
+
+
+def test_shopee_never_solves_a_rejected_puzzle_twice(browser):
+    # Refresh disabled and Shopee keeps the rejected puzzle: the helper must
+    # wait for a new one instead of paying to solve the same image again.
+    browser.open(url("shopee.html", gap=GAP, reject=1, onreject="same"))
+    api = FakeApi(shopee_answer(GAP, DECOY))
+    out = browser.run(shopee, solve_fn=api, refresh=False, max_attempts=2)
+    assert not out and len(api.calls) == 1
+    assert out.attempts[-1].error == "Shopee did not load a new puzzle"

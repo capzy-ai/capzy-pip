@@ -2,8 +2,8 @@
 
 The browser helper reads the puzzle from the page, asks Capzy for the gap,
 drags the handle until the piece sits on it, and checks Shopee's verdict.
-If Shopee rejects the drag but keeps the same puzzle, the next ranked answer
-is tried at no extra cost. If Shopee loads a new puzzle, that one is solved.
+If Shopee rejects the drag, the helper solves the next puzzle Shopee loads,
+clicking Shopee's refresh button when the rejected puzzle stays on screen.
 
 Shopee is region-locked: open each regional site from an IP in that country
 (for example through your own proxy, as below) or the slider may not appear.
@@ -44,11 +44,9 @@ async def main() -> None:
 
         outcome = await shopee.solve(
             page,
-            max_attempts=4,             # puzzles to solve before giving up
-            candidates_per_puzzle=2,    # free retries on the same puzzle
+            max_attempts=4,   # puzzles to try; each retry is the next puzzle Shopee loads
             on_attempt=lambda a: print(
-                f"puzzle {a.number}, answer {a.candidate}:",
-                "accepted" if a.passed else a.error),
+                f"puzzle {a.number}:", "accepted" if a.passed else a.error),
         )
         print("solved" if outcome else f"not solved ({outcome.status}: {outcome.error})")
         await browser.close()

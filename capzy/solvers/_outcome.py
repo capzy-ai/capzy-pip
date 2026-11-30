@@ -17,7 +17,6 @@ class Attempt:
         solution: the answer Capzy returned.
         passed: True when the widget accepted the answer.
         error: why the attempt failed, when it did.
-        candidate: for Shopee, which ranked answer was tried (0 = best).
     """
     number: int
     captcha_type: Optional[str] = None
@@ -25,7 +24,6 @@ class Attempt:
     solution: Optional[dict] = None
     passed: bool = False
     error: Optional[str] = None
-    candidate: int = 0
 
 
 @dataclass

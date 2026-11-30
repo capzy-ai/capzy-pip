@@ -111,8 +111,7 @@ solved.
 | `error` | Why the last attempt failed, when the outcome is not solved |
 
 Each `Attempt` has `number`, `captcha_type`, `task_id`, `solution` (the answer
-Capzy returned), `passed`, `error` and, for Shopee, `candidate` (which ranked
-answer was tried, 0 is the best).
+Capzy returned), `passed` and `error`.
 
 ### Errors
 
@@ -125,8 +124,8 @@ could not be read) is recorded on the attempt and retried. See
 ### Cost
 
 Each attempt that sends a challenge to Capzy is one task. Tasks that fail or
-time out are not charged. Shopee's retries on the same puzzle reuse the answer
-already returned and cost nothing extra.
+time out are not charged. A challenge the site rejected is never sent again:
+the next attempt always uses the next challenge the site loads.
 
 ## TikTok
 
@@ -157,28 +156,28 @@ from capzy.solvers import shopee
 outcome = await shopee.solve(page)
 ```
 
-Shopee's puzzle shows two gap-like spots on the photo, the real gap and a
-decoy. Capzy returns ranked candidates. The helper drags the handle while
+Capzy returns the position of the gap. The helper drags the handle while
 reading the piece's real position on the page and releases when the piece is
-on the best candidate, so it lands correctly on every region, screen size and
-zoom level, including Shopee's curved piece paths.
+on the gap, so it lands correctly on every region, screen size and zoom level,
+including Shopee's curved piece paths.
 
-When Shopee rejects a drag:
+When Shopee rejects a drag, the retry is the next puzzle Shopee loads:
 
-* if the same puzzle stays on screen, the next candidate is tried without a new
-  task (`candidates_per_puzzle`, default 2);
-* if Shopee loads a new puzzle, that puzzle is solved as the next attempt.
+* Shopee usually replaces a rejected puzzle by itself; the helper waits for
+  the new one and solves it as the next attempt;
+* if the rejected puzzle stays on screen, the helper clicks Shopee's refresh
+  button to load the next one (`refresh=True`, the default);
+* a rejected puzzle is never solved a second time.
 
-Not every answer is accepted on the first puzzle, and Shopee usually serves a
-new puzzle after a rejection, so expect some solves to take two or three
-puzzles. That is what `max_attempts` (default 4) is for.
+Not every answer is accepted on the first puzzle, so expect some solves to
+take two or three puzzles. That is what `max_attempts` (default 4) is for.
 
 Shopee is region-locked. Browse each regional site (shopee.co.id,
 shopee.com.br, shopee.com.mx, shopee.tw, ...) from an IP in that country, or
 the slider may never appear.
 
-Options: `max_attempts`, `candidates_per_puzzle`, `wait_timeout`, `refresh`,
-`on_attempt`, `report`, `task_type` (default `ShopeeSliderTaskProxyLess`).
+Options: `max_attempts`, `wait_timeout`, `refresh`, `on_attempt`, `report`,
+`task_type` (default `ShopeeSliderTaskProxyLess`).
 
 ## Shein
 
@@ -226,4 +225,4 @@ of the image, so multiply them by the rendered size on your page:
 | TikTok `angle` | slider drag = `(track width - handle width) * angle / 360` |
 | TikTok `slideXProportion` | piece moves right by `slideXProportion * rendered background width` |
 | TikTok `pointOneProportionX/Y`, `pointTwoProportionX/Y`, `proportionalPoints` | click `x = left + px * width`, `y = top + py * height` on the image |
-| Shopee `candidates[i].proportion` | the gap centre is at `proportion * rendered puzzle width`; drag until the piece's centre reaches it |
+| Shopee `slideXProportion` | the gap centre is at `slideXProportion * rendered puzzle width`; drag until the piece's centre reaches it |

@@ -1,15 +1,15 @@
 """Solve the Shopee slider captcha in your own browser session.
 
 Shopee shows a puzzle slider on login, checkout and when it suspects
-scraping. The widget stamps two gap-like spots on the photo (the real gap and
-a decoy), so one call here:
+scraping. One call here:
 
 1. reads the puzzle and piece images straight from the page,
-2. asks Capzy for the gap, which returns ranked candidates,
+2. asks Capzy where the gap is,
 3. drags the handle while watching the piece, and releases when the piece
    sits on the gap (works on every Shopee region and screen size),
-4. if Shopee rejects it and keeps the same puzzle, tries the next candidate
-   at no extra cost, otherwise solves the new puzzle,
+4. if Shopee rejects the drag, waits for the next puzzle Shopee loads
+   (clicking Shopee's refresh button if the rejected one stays on screen)
+   and solves that one,
 5. stops when Shopee accepts, or after ``max_attempts`` puzzles.
 
 Usage (Playwright async, Playwright sync or Selenium)::
@@ -156,20 +156,20 @@ _REFRESH_JS = "() => {" + r"""
 }"""
 
 
-def candidate_targets(solution: dict, nat_w: float, limit: int) -> list[float]:
-    """Gap centres to try, best first, in puzzle-image pixels."""
-    props: list[float] = []
-    for c in solution.get("candidates") or []:
-        p = c.get("proportion")
-        if p is not None and all(abs(float(p) - q) * nat_w > 6 for q in props):
-            props.append(float(p))
-    first = solution.get("slideXProportion")
-    if first is not None and all(abs(float(first) - q) * nat_w > 6 for q in props):
-        props.insert(0, float(first))
-    return [p * nat_w for p in props[:max(1, limit)]]
+def best_target(solution: dict, nat_w: float) -> Optional[float]:
+    """Centre of the gap in puzzle-image pixels, from Capzy's answer."""
+    prop = solution.get("slideXProportion")
+    if prop is None and solution.get("candidates"):
+        prop = solution["candidates"][0].get("proportion")
+    return float(prop) * nat_w if prop is not None else None
 
 
-def _wait_for_widget(timeout: float):
+def _wait_for_widget(timeout: float, skip_sig: Optional[str] = None):
+    """Wait for a solvable puzzle. With ``skip_sig``, the rejected puzzle does
+    not count: keep waiting until Shopee shows a different one.
+
+    Returns ``(info, None)``, or ``(None, reason)`` on timeout, where reason is
+    None when no widget is on the page at all."""
     waited, last = 0.0, None
     while True:
         try:
@@ -177,9 +177,13 @@ def _wait_for_widget(timeout: float):
         except Exception:
             info = None
         if info and info.get("found") and info.get("ok"):
-            return info, None
-        if info and info.get("found"):
-            last = info.get("reason")
+            if not skip_sig or info["sig"] != skip_sig:
+                return info, None
+            last = "Shopee did not load a new puzzle"
+        elif info and info.get("found"):
+            last = f"widget not ready: {info.get('reason')}"
+        else:
+            last = None
         if waited >= timeout:
             return None, last
         yield Sleep(0.5)
@@ -187,7 +191,7 @@ def _wait_for_widget(timeout: float):
 
 
 def _verdict(sig: str, timeout: float = 4.0):
-    """'passed' (widget gone), 'changed' (new puzzle) or 'same' (puzzle kept)."""
+    """'passed' (widget gone), 'changed' (next puzzle loaded) or 'same'."""
     yield Sleep(1.4)
     waited, errors = 0.0, 0
     while waited < timeout:
@@ -209,6 +213,7 @@ def _verdict(sig: str, timeout: float = 4.0):
 
 
 def _refresh(sig: str):
+    """Ask Shopee for the next puzzle and wait until it replaces ``sig``."""
     try:
         btn = yield Eval(_REFRESH_JS)
     except Exception:
@@ -226,28 +231,37 @@ def _refresh(sig: str):
             return
 
 
-def flow(*, max_attempts: int = 4, candidates_per_puzzle: int = 2, wait_timeout: float = 15.0,
-         refresh: bool = True, task_type: str = TASK_TYPE, on_attempt: OnAttempt = None):
-    """The Shopee solve loop as a command generator. See :func:`solve`."""
+def flow(*, max_attempts: int = 4, wait_timeout: float = 15.0, refresh: bool = True,
+         task_type: str = TASK_TYPE, on_attempt: OnAttempt = None):
+    """The Shopee solve loop as a command generator. See :func:`solve`.
+
+    Every attempt is a different puzzle: after a rejection the loop moves on to
+    the next puzzle Shopee loads instead of re-trying the rejected one.
+    """
     outcome = SolveOutcome(status="failed", captcha_type="slider")
+    rejected: Optional[str] = None  # signature of the puzzle we must not reuse
     for n in range(1, max_attempts + 1):
-        info, reason = yield from _wait_for_widget(wait_timeout if n == 1 else 6.0)
+        info, reason = yield from _wait_for_widget(wait_timeout if n == 1 else 8.0,
+                                                   skip_sig=rejected)
         if not info:
             if reason is None:  # no widget on the page at all
                 if n == 1:
                     outcome.status = "no_captcha"
-                else:
+                else:  # the last answer was accepted after our check window
                     outcome.status = "solved"
                     outcome.attempts[-1].passed = True
                     outcome.attempts[-1].error = None
                 return outcome
-            attempt = Attempt(number=n, captcha_type="slider", error=f"widget not ready: {reason}")
+            attempt = Attempt(number=n, captcha_type="slider", error=reason)
             outcome.attempts.append(attempt)
             if not notify(on_attempt, attempt):
                 return outcome
+            if refresh and rejected:
+                yield from _refresh(rejected)
             continue
 
         attempt = Attempt(number=n, captcha_type="slider")
+        sol = None
         try:
             sol = yield Solve(task_type, {"image": data_url_b64(info["image"]) or info["image"],
                                           "piece_image": data_url_b64(info["pieceImage"]) or info["pieceImage"]})
@@ -257,27 +271,17 @@ def flow(*, max_attempts: int = 4, candidates_per_puzzle: int = 2, wait_timeout:
             attempt.error = str(exc)
         except CapzyError as exc:
             attempt.error = str(exc)
-        if attempt.error:
-            outcome.attempts.append(attempt)
-            if not notify(on_attempt, attempt):
-                return outcome
-            if n < max_attempts and refresh:
-                yield from _refresh(info["sig"])
-            continue
 
-        task_id = getattr(sol, "task_id", None)
-        targets = candidate_targets(sol, float(info["natW"]), candidates_per_puzzle)
-        verdict, passed = "same", False
-        for ci, target in enumerate(targets):
-            if ci:  # a retry on the same puzzle reuses the answer: no new task
-                yield Sleep(0.6)
-                fresh, _ = yield from _wait_for_widget(3.0)
-                if not fresh or fresh["sig"] != info["sig"]:
-                    verdict = "changed" if fresh else verdict
-                    break
-                info = fresh
-            attempt = Attempt(number=n, captcha_type="slider", task_id=task_id,
-                              solution=dict(sol), candidate=ci)
+        target = None
+        if sol is not None:
+            attempt.task_id = getattr(sol, "task_id", None)
+            attempt.solution = dict(sol)
+            target = best_target(sol, float(info["natW"]))
+            if target is None:
+                attempt.error = "the answer had no gap position"
+
+        verdict = "same"
+        if target is not None:
             try:
                 start = yield Eval(_PIECE_POS_JS)
             except Exception:
@@ -288,24 +292,24 @@ def flow(*, max_attempts: int = 4, candidates_per_puzzle: int = 2, wait_timeout:
                                   start=start_x, target=target,
                                   max_offset=max(20.0, float(info["dragWidth"])))
             verdict = yield from _verdict(info["sig"])
-            attempt.passed = passed = verdict == "passed"
-            if not passed:
+            attempt.passed = verdict == "passed"
+            if not attempt.passed:
                 attempt.error = "rejected by Shopee"
-            outcome.attempts.append(attempt)
-            if not notify(on_attempt, attempt) and not passed:
-                if task_id:
-                    yield Report(task_id, False)
-                return outcome
-            if passed or verdict == "changed":
-                break
+            if attempt.task_id:
+                yield Report(attempt.task_id, attempt.passed)
 
-        if task_id:
-            yield Report(task_id, passed)
-        if passed:
+        outcome.attempts.append(attempt)
+        keep_going = notify(on_attempt, attempt)
+        if attempt.passed:
             outcome.status = "solved"
             return outcome
+        if not keep_going:
+            return outcome
+        # Never spend another solve on this puzzle: the next attempt waits for
+        # the next one Shopee loads, asking for it if Shopee keeps this one up.
+        rejected = info["sig"]
         if n < max_attempts and refresh and verdict == "same":
-            yield from _refresh(info["sig"])
+            yield from _refresh(rejected)
     return outcome
 
 
@@ -315,14 +319,12 @@ _DOC_ARGS = """
     Args:
         api_key: your Capzy key. Defaults to the CAPZY_API_KEY environment variable.
         client: an existing ``CapzyClient`` / ``AsyncCapzyClient`` to reuse.
-        max_attempts: how many puzzles to solve before giving up (default 4).
-            Each one is a billed solve.
-        candidates_per_puzzle: how many of Capzy's ranked gap positions to
-            try on one puzzle while Shopee keeps showing it (default 2). Extra
-            candidates reuse the same answer and cost nothing.
+        max_attempts: how many puzzles to try before giving up (default 4).
+            After a rejected drag the next attempt is the next puzzle Shopee
+            loads; a rejected puzzle is never solved twice.
         wait_timeout: seconds to wait for the slider to appear (default 15).
-        refresh: ask Shopee for a new puzzle after a rejected one stays on
-            screen (default True).
+        refresh: click Shopee's refresh button when a rejected puzzle stays
+            on screen, to load the next one (default True).
         on_attempt: called with each :class:`~capzy.solvers.Attempt`. Return
             False from it to stop retrying.
         report: tell Capzy whether each answer was accepted (default True).
@@ -337,51 +339,50 @@ _DOC_ARGS = """
 """
 
 
-def _flow_kwargs(max_attempts, retries, candidates_per_puzzle, wait_timeout, refresh,
-                 task_type, on_attempt):
+def _flow_kwargs(max_attempts, retries, wait_timeout, refresh, task_type, on_attempt):
     return dict(max_attempts=_entry.attempts_arg(max_attempts, retries),
-                candidates_per_puzzle=candidates_per_puzzle, wait_timeout=wait_timeout,
-                refresh=refresh, task_type=task_type, on_attempt=on_attempt)
+                wait_timeout=wait_timeout, refresh=refresh, task_type=task_type,
+                on_attempt=on_attempt)
 
 
 async def solve_playwright_async(
     page, *, api_key: Optional[str] = None, client: Optional[CapzyClient] = None,
-    max_attempts: int = 4, candidates_per_puzzle: int = 2, wait_timeout: float = 15.0,
+    max_attempts: int = 4, wait_timeout: float = 15.0,
     refresh: bool = True, on_attempt: OnAttempt = None, report: bool = True,
     task_type: str = TASK_TYPE, solve_fn: Optional[Callable[..., dict]] = None,
     retries: Optional[int] = None,
 ) -> SolveOutcome:
     """Solve the Shopee slider on a Playwright async ``page``.""" + _DOC_ARGS
-    f = flow(**_flow_kwargs(max_attempts, retries, candidates_per_puzzle, wait_timeout,
-                            refresh, task_type, on_attempt))
+    f = flow(**_flow_kwargs(max_attempts, retries, wait_timeout, refresh, task_type,
+                            on_attempt))
     return await _entry.run_playwright_async(page, f, api_key=api_key, client=client,
                                              solve_fn=solve_fn, report=report)
 
 
 def solve_playwright(
     page, *, api_key: Optional[str] = None, client: Optional[CapzyClient] = None,
-    max_attempts: int = 4, candidates_per_puzzle: int = 2, wait_timeout: float = 15.0,
+    max_attempts: int = 4, wait_timeout: float = 15.0,
     refresh: bool = True, on_attempt: OnAttempt = None, report: bool = True,
     task_type: str = TASK_TYPE, solve_fn: Optional[Callable[..., dict]] = None,
     retries: Optional[int] = None,
 ) -> SolveOutcome:
     """Solve the Shopee slider on a Playwright sync ``page``.""" + _DOC_ARGS
-    f = flow(**_flow_kwargs(max_attempts, retries, candidates_per_puzzle, wait_timeout,
-                            refresh, task_type, on_attempt))
+    f = flow(**_flow_kwargs(max_attempts, retries, wait_timeout, refresh, task_type,
+                            on_attempt))
     return _entry.run_playwright(page, f, api_key=api_key, client=client,
                                  solve_fn=solve_fn, report=report)
 
 
 def solve_selenium(
     driver, *, api_key: Optional[str] = None, client: Optional[CapzyClient] = None,
-    max_attempts: int = 4, candidates_per_puzzle: int = 2, wait_timeout: float = 15.0,
+    max_attempts: int = 4, wait_timeout: float = 15.0,
     refresh: bool = True, on_attempt: OnAttempt = None, report: bool = True,
     task_type: str = TASK_TYPE, solve_fn: Optional[Callable[..., dict]] = None,
     retries: Optional[int] = None,
 ) -> SolveOutcome:
     """Solve the Shopee slider in a Selenium ``driver``.""" + _DOC_ARGS
-    f = flow(**_flow_kwargs(max_attempts, retries, candidates_per_puzzle, wait_timeout,
-                            refresh, task_type, on_attempt))
+    f = flow(**_flow_kwargs(max_attempts, retries, wait_timeout, refresh, task_type,
+                            on_attempt))
     return _entry.run_selenium(driver, f, api_key=api_key, client=client,
                                solve_fn=solve_fn, report=report)
 

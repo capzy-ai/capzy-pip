@@ -118,7 +118,7 @@ outcome = await shopee.solve(page, max_attempts=5, on_attempt=on_attempt)
 | Site | Challenges |
 |---|---|
 | TikTok, CapCut, Lark, Douyin | rotate, slide puzzle, two matching objects (3D), icon select |
-| Shopee (all regions) | puzzle slider, both widget generations; a rejected drag tries the next ranked answer at no extra cost |
+| Shopee (all regions) | puzzle slider, both widget generations; after a rejected drag it solves the next puzzle Shopee loads |
 | Shein | "I am human" checkbox, icon challenge, slide puzzle |
 
 Install Playwright or Selenium yourself; the SDK does not depend on either.
