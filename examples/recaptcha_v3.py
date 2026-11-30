@@ -1,62 +1,32 @@
-"""Solve reCAPTCHA v3 and (optionally) report the verified score back.
+"""Solve reCAPTCHA v3 and get a response token.
 
-reCAPTCHA v3 is score-based — Google returns 0.0-1.0 from siteverify.
-After verifying server-side, call capzy.report_score() with the result
-to light up your v3 quality dashboard and help us auto-tune routing
-for your traffic. Reporting is optional but recommended.
+reCAPTCHA v3 runs invisibly and scores each request; the site's backend reads
+that score when it verifies the token. Send the same action name the page
+uses in grecaptcha.execute(sitekey, {action: "..."}). Use
+ReCaptchaV3TaskProxyLess by default; set CAPZY_PROXY to use your own proxy.
 
-Run with:
+Run:
     pip install capzy
+    export CAPZY_API_KEY="capzy_..."
     python recaptcha_v3.py
 """
 
+import os
+
 from capzy import CapzyClient
 
-capzy = CapzyClient("capzy_xxxxxxxxxxxxxxxxxxxxxxxx")
+PROXY = os.environ.get("CAPZY_PROXY")  # optional: "http://user:pass@host:port"
 
-
-# ── 1. Proxyless (recommended — we handle the upstream routing) ─────────
-
-# Use the lower-level verbs so we can capture the taskId for report_score.
-created = capzy.create_task(
-    type="ReCaptchaV3TaskProxyLess",
-    website_url="https://example.com",
-    website_key="6Lc_aCMTAAAAAB...",
-    page_action="checkout",
-    min_score=0.7,
-)
-task_id = created["taskId"]
-
-import time
-result = capzy.get_task_result(task_id)
-while result.get("status") == "processing":
-    time.sleep(2)
-    result = capzy.get_task_result(task_id)
-
-if result.get("status") != "ready":
-    raise SystemExit(f"task failed: {result.get('errorDescription')}")
-
-token = result["solution"]["gRecaptchaResponse"]
-print("token (proxyless):", token)
-
-# ... your backend now POSTs the token to Google siteverify with your secret.
-# Suppose siteverify returns {"score": 0.9, "action": "checkout"} — tell us:
-capzy.report_score(task_id, score=0.9, action="checkout", hostname="example.com")
-
-
-# ── 2. Through your own proxy ────────────────────────────────────────────
+capzy = CapzyClient()  # reads CAPZY_API_KEY
 
 solution = capzy.solve(
-    type="ReCaptchaV3Task",
-    website_url="https://example.com",
-    website_key="6Lc_aCMTAAAAAB...",
+    type="ReCaptchaV3Task" if PROXY else "ReCaptchaV3TaskProxyLess",
+    proxy=PROXY,
+    website_url="https://example.com/checkout",
+    website_key="6LcXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",  # the render= key in api.js
     page_action="checkout",
-    min_score=0.7,
-    proxy_type="http",
-    proxy_address="123.45.67.89",
-    proxy_port=8080,
-    proxy_login="user",
-    proxy_password="pass",
 )
 
-print("token (via proxy):", solution["gRecaptchaResponse"])
+# Send the token where the page's own script would (usually the
+# g-recaptcha-response field or a token field in the request body).
+print("token:", solution["gRecaptchaResponse"])

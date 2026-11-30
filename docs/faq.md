@@ -1,80 +1,124 @@
 # FAQ
 
-### Do you have an async client?
+### Is there an async client?
 
-Not yet. The sync client is intentionally tiny — pair it with
-`anyio.to_thread.run_sync`, `asyncio.to_thread`, or a thread pool if you
-need fan-out today. A native `AsyncCapzyClient` is on the roadmap (same
-API surface, `async def` everywhere).
+Yes. `AsyncCapzyClient` has the same constructor arguments and methods as
+`CapzyClient`, as coroutines, and needs no extra dependency:
 
-### How concurrent can I be?
+```python
+import asyncio
 
-The default per-key concurrency cap is enough for most users — check
-your dashboard for the exact number on each key. Hitting the cap surfaces
-as `ApiError(error_code="ERROR_RATE_LIMIT")`; back off and retry. Higher
-caps for enterprise users — email `support@capzy.ai`.
+from capzy import AsyncCapzyClient
 
-### How do I know if I picked the wrong task type?
 
-The API tries to tell you. When `createTask` rejects with
-`ERROR_WRONG_TASK_TYPE`, the response includes `recommendedTaskType` —
-the SDK surfaces it as `ApiError.recommended_task_type`. Resubmit with
-that and you're done.
+async def main():
+    capzy = AsyncCapzyClient()  # reads CAPZY_API_KEY
+    solution = await capzy.solve(
+        type="AntiTurnstileTaskProxyLess",
+        website_url="https://example.com/login",
+        website_key="0x4AAAAAAA...",
+    )
+    print(solution["token"])
 
-### Can I use the SDK in long-running services?
 
-Yes. Re-use one `CapzyClient` across threads — the underlying
-`requests.Session` is thread-safe for the way we use it (one request at
-a time per thread, no shared mutable state in the client).
+asyncio.run(main())
+```
 
-### Does the SDK retry automatically?
+### Do I need a proxy?
 
-No. We intentionally don't auto-retry — retries against the wrong error
-mode can charge you extra (e.g. retrying a soft-failed v3 task is fine;
-retrying an `ERROR_KEY_DOES_NOT_EXIST` is pointless). The
-[error handling](./error-handling.md) page has a recommended retry
-pattern you can drop in.
+Usually not. `ProxyLess` task types need no proxy: we handle the routing. A
+few captchas only accept answers from the IP that solved them, and their task
+types require your own proxy. [Proxies](./proxies.md) lists them.
 
-### What happens to a task if my script crashes mid-solve?
+### Does the SDK retry failed requests?
 
-The task runs to completion on the backend regardless. Your account is
-charged on success and refunded on failure exactly as if you had been
-polling. If you saved the `taskId`, you can pick up the result later
-with `capzy.get_task_result(task_id)`.
+Yes, for transient problems: capacity limits, network errors and HTTP 429 and
+5xx responses are retried up to `max_retries` times (default 3) with
+exponential backoff. A `createTask` request that may already have reached the
+server is never sent again, so a retry cannot create a second, billed task.
+Pass `max_retries=0` to turn this off.
 
-### Do you log my task data?
+A task that fails (`TaskFailedError`) or times out (`TaskTimeoutError`) is not
+retried automatically. See [Error handling](./error-handling.md) for when to
+retry it yourself.
 
-We store the task body and solution long enough to fulfil the request,
-power dashboards (per-task latency, score quality, refunds), and meet
-compliance requirements. We do **not** sell or share task data. Full
-policy at [capzy.ai/legal/privacy](https://capzy.ai/legal/privacy).
+### How many tasks can I run at the same time?
+
+All personal API keys share one account concurrency limit. New accounts start
+at 5 simultaneous solver tasks and move to 20 after their first completed
+deposit. Your current limit is shown on
+[API keys](https://capzy.ai/dashboard/api-keys), where you can also request a
+higher one. Details: [Authentication and API keys](./authentication.md#concurrency-limits).
+
+### What if I picked the wrong task type?
+
+When the API can tell which type you should have used, it rejects the task
+and suggests one. The SDK exposes the suggestion as
+`ApiError.recommended_task_type`:
+
+```python
+from capzy import ApiError, CapzyClient
+
+capzy = CapzyClient()
+try:
+    solution = capzy.solve(
+        type="ReCaptchaV2TaskProxyLess",
+        website_url="https://example.com/login",
+        website_key="6LcXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+    )
+except ApiError as e:
+    if e.recommended_task_type:
+        print("Use this type instead:", e.recommended_task_type)
+```
+
+### Can I use one client in a long-running service?
+
+Yes. Create one client and reuse it for the life of the process; it keeps a
+connection pool to the API. In asyncio code, use `AsyncCapzyClient`.
+
+### What happens if my script stops while a task is running?
+
+The task keeps running on the server and is billed only if it is solved. If
+you saved the task id (from `create_task()`, or `solution.task_id`), you can
+fetch the result later with `capzy.get_task_result(task_id)`.
+
+### Am I charged for failed tasks?
+
+No. Failed and timed-out tasks are not charged, and requests that the API
+rejects do not create a task. See [Pricing and billing](./pricing.md).
 
 ### Is there a free trial?
 
-Yes — every new account is credited **$0.10** at sign-up, with no card
-required. That's enough to run 50–100 real solves end-to-end. See
-[Authentication & API keys](./authentication.md) for the per-captcha
-math.
+New accounts receive $0.10 of free credit once the email address is verified.
+It works like any other balance.
 
-### How do I cancel?
+### Is there a subscription to cancel?
 
-There's nothing to cancel. We're pay-as-you-go — no subscription, no
-auto-renewal. Stop using the API and you stop being charged. Your
-remaining balance stays in your account; refunds on unused balance are
-available on request.
+Solves are paid per task from a prepaid balance. If you stop sending tasks,
+nothing more is charged.
 
-### Why are some images / cookies returned as opaque blobs?
+### Some solutions contain long, unreadable values. Should I decode them?
 
-Anti-bot platforms (Akamai, Kasada, etc.) encode their tokens
-opaquely — we return them verbatim because that's what the target site
-expects. Don't try to decode them; replay them as-is.
+No. Tokens and cookies from bot-protection systems (Akamai, Kasada and
+others) are opaque by design. Send them to the site exactly as returned.
 
-### Where do I get support?
+### How do I solve TikTok, Shopee or Shein captchas?
 
-- 📧 `support@capzy.ai` — fastest for account / billing questions.
-- 🐛 [github.com/capzy-ai/capzy-pip/issues](https://github.com/capzy-ai/capzy-pip/issues) — bugs in this SDK.
-- 💬 Live chat on the [dashboard](https://capzy.ai/dashboard) — same humans, same response time.
+Use the browser helpers in `capzy.solvers`. They find the captcha on the page,
+solve it, perform the drag or clicks and retry on a fresh challenge. See
+[Browser solvers](./browser-solvers.md).
+
+### How is my task data handled?
+
+See the [privacy policy](https://capzy.ai/privacy).
+
+### Where do I get help?
+
+* Email support@capzy.ai for account and billing questions.
+* Open an issue at
+  [github.com/capzy-ai/capzy-pip/issues](https://github.com/capzy-ai/capzy-pip/issues)
+  for problems with this SDK.
 
 ---
 
-Back to [docs index](./README.md).
+Back to the [documentation index](./README.md).

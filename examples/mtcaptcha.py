@@ -1,37 +1,29 @@
-"""Solve MTCaptcha.
+"""Solve MTCaptcha and get the verified token.
 
-Run with:
+MTCaptcha is a text-image widget that writes a verified token into the form
+once solved. Use MtCaptchaTaskProxyLess by default; set CAPZY_PROXY to solve
+through your own proxy instead.
+
+Run:
     pip install capzy
+    export CAPZY_API_KEY="capzy_..."
     python mtcaptcha.py
 """
 
+import os
+
 from capzy import CapzyClient
 
-capzy = CapzyClient("capzy_xxxxxxxxxxxxxxxxxxxxxxxx")
+PROXY = os.environ.get("CAPZY_PROXY")  # optional: "http://user:pass@host:port"
 
-
-# ── 1. Proxyless (recommended — we handle the upstream routing) ─────────
-
-solution = capzy.solve(
-    type="MtCaptchaTaskProxyLess",
-    website_url="https://example.com",
-    website_key="MTPublic-...",
-)
-
-print("token (proxyless):", solution["token"])
-
-
-# ── 2. Through your own proxy ────────────────────────────────────────────
+capzy = CapzyClient()  # reads CAPZY_API_KEY
 
 solution = capzy.solve(
-    type="MtCaptchaTask",
-    website_url="https://example.com",
-    website_key="MTPublic-...",
-    proxy_type="http",
-    proxy_address="123.45.67.89",
-    proxy_port=8080,
-    proxy_login="user",
-    proxy_password="pass",
+    type="MtCaptchaTask" if PROXY else "MtCaptchaTaskProxyLess",
+    proxy=PROXY,
+    website_url="https://example.com/login",
+    website_key="MTPublic-XXXXXXXXX",  # the sitekey in the page's mtcaptchaConfig
 )
 
-print("token (via proxy):", solution["token"])
+# Put the token in the mtcaptcha-verifiedtoken form field, then submit.
+print("mtcaptcha-verifiedtoken:", solution["token"])

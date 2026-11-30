@@ -1,7 +1,11 @@
-"""Rotate-to-upright captcha — returns the rotation angle in degrees.
+"""Find the angle that turns a tilted captcha image upright.
 
-Run with:
+Send the rotated image; Capzy returns how many degrees to rotate it
+clockwise to make it upright.
+
+Run:
     pip install capzy
+    export CAPZY_API_KEY="capzy_..."
     python rotate.py path/to/tilted.png
 """
 
@@ -11,14 +15,15 @@ import sys
 from capzy import CapzyClient
 
 if len(sys.argv) < 2:
-    sys.stderr.write("usage: python rotate.py path/to/tilted.png\n")
-    sys.exit(1)
+    sys.exit("usage: python rotate.py path/to/tilted.png")
 
 with open(sys.argv[1], "rb") as f:
-    body_b64 = base64.b64encode(f.read()).decode()
+    image_b64 = base64.b64encode(f.read()).decode()
 
-capzy = CapzyClient("capzy_xxxxxxxxxxxxxxxxxxxxxxxx")
+capzy = CapzyClient()  # reads CAPZY_API_KEY
 
-solution = capzy.solve(type="RotateTask", body=body_b64)
+solution = capzy.solve(type="RotateTask", body=image_b64)
 
-print("angle:", solution["angle"])    # degrees clockwise to upright
+# Rotate the image (or drag the widget's rotation slider) by this many
+# degrees clockwise.
+print("angle:", solution["angle"])

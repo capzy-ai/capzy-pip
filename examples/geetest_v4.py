@@ -1,41 +1,32 @@
-"""Solve GeeTest v4 — the captchaId-based version.
+"""Solve a GeeTest v4 captcha and get the five validation values.
 
-Run with:
+GeeTest v4 pages call initGeetest4({captchaId: ...}); that captchaId is all
+Capzy needs besides the page URL. Use GeeTestV4TaskProxyLess by default; set
+CAPZY_PROXY to solve through your own proxy. For the older gt + challenge
+widget, use geetest_v3.py.
+
+Run:
     pip install capzy
+    export CAPZY_API_KEY="capzy_..."
     python geetest_v4.py
 """
 
+import os
+
 from capzy import CapzyClient
 
-capzy = CapzyClient("capzy_xxxxxxxxxxxxxxxxxxxxxxxx")
+PROXY = os.environ.get("CAPZY_PROXY")  # optional: "http://user:pass@host:port"
 
-
-# ── 1. Proxyless (recommended — we handle the upstream routing) ─────────
-
-solution = capzy.solve(
-    type="GeeTestV4TaskProxyLess",
-    website_url="https://example.com",
-    captcha_id="b6e7caefb2533fd5b1fb05c1a3aebd6e",
-)
-
-print("captcha_id:    ", solution["captcha_id"])
-print("lot_number:    ", solution["lot_number"])
-print("pass_token:    ", solution["pass_token"])
-print("gen_time:      ", solution["gen_time"])
-print("captcha_output:", solution["captcha_output"])
-
-
-# ── 2. Through your own proxy ────────────────────────────────────────────
+capzy = CapzyClient()  # reads CAPZY_API_KEY
 
 solution = capzy.solve(
-    type="GeeTestV4Task",
-    website_url="https://example.com",
+    type="GeeTestV4Task" if PROXY else "GeeTestV4TaskProxyLess",
+    proxy=PROXY,
+    website_url="https://example.com/login",
     captcha_id="b6e7caefb2533fd5b1fb05c1a3aebd6e",
-    proxy_type="http",
-    proxy_address="123.45.67.89",
-    proxy_port=8080,
-    proxy_login="user",
-    proxy_password="pass",
+    # riskType="...",  # only if the page passes a signed risk_type to initGeetest4
 )
 
-print("captcha_output (via proxy):", solution["captcha_output"])
+# Send all five values to the site's verify endpoint, under these names.
+for field in ("captcha_id", "lot_number", "pass_token", "gen_time", "captcha_output"):
+    print(f"{field}: {solution[field]}")

@@ -1,76 +1,39 @@
-"""Mint Akamai BMP (Mobile) sensors — X-acf-sensor-data for native
-mobile apps protected by Akamai Bot Manager Premier (BMP).
+"""Generate Akamai BMP mobile sensors for the X-acf-sensor-data header.
 
-This is the MOBILE variant — the native iOS / Android SDK that emits
-the `X-acf-sensor-data` HTTP header on every request from a protected
-mobile app. Sub-second per sensor, pure-API, no browser.
+Akamai Bot Manager Premier protects native iOS and Android apps with a
+sensor the app's SDK sends in the X-acf-sensor-data header. This task
+generates those sensors server-side, with no device or browser. For
+websites (the _abck cookie), use akamai_web.py instead.
 
-For the DESKTOP / Web variant (`_abck` cookie via the bmak JS bundle),
-see akamai_web.py — different task type, different shape, different price.
-
-Capzy's BMP shape matches CapSolver's AntiAkamaiBMPTask contract
-verbatim — if you already integrate with CapSolver for Akamai BMP, you
-can point at Capzy with zero code changes.
-
-Run with:
+Run:
     pip install capzy
+    export CAPZY_API_KEY="capzy_..."
     python akamai_bmp.py
 """
 
+import os
+
 from capzy import CapzyClient
 
-capzy = CapzyClient("capzy_xxxxxxxxxxxxxxxxxxxxxxxx")
+PROXY = os.environ.get("CAPZY_PROXY")  # optional: "http://user:pass@host:port"
 
-
-# ── 1. Mint a single sensor ─────────────────────────────────────────────
+capzy = CapzyClient()  # reads CAPZY_API_KEY
 
 solution = capzy.solve(
-    type="AntiAkamaiBMPTaskProxyLess",
-    package_name="com.ihg.apps.android",   # the protected app's bundle ID
-    version="3.3.4",                        # Akamai BMP SDK version baked into the app
-    platform="android",                     # iOS not yet supported
-    pow_url="https://m.ihg.com",            # URL the app POSTs to (optional)
+    type="AntiAkamaiBMPTask" if PROXY else "AntiAkamaiBMPTaskProxyLess",
+    proxy=PROXY,
+    package_name="com.example.app",  # the protected app's bundle ID
+    version="3.3.4",                 # Akamai BMP SDK version bundled in the app
+    platform="android",              # "android" (default) or "ios"
+    count=2,                         # sensors to generate in one task (1 to 50)
 )
 
-# Response shape (CapSolver-canonical):
-#   sensors[]  — array of base64 strings, one per requested `count`
-#   useragent  — Dalvik UA matching the device fingerprint
-#   deviceId   — stable device identifier
-#   version    — echo of the BMP SDK version
-print("sensors[0]:", solution["sensors"][0][:80], "...")
-print("useragent:", solution["useragent"])
 print("deviceId:", solution["deviceId"])
+print("sensors: ", len(solution["sensors"]))
+print("device:  ", solution.get("brand"), solution.get("model"), solution.get("androidVersion"))
 
-
-# ── 2. Mint multiple sensors in one task (saves round-trips) ────────────
-# Real mobile apps often need several sequential sensor posts per
-# session. Pass count=N to get N sensors in one task instead of N
-# separate tasks. Each sensor uses a different randomly-picked device
-# fingerprint.
-
-bulk = capzy.solve(
-    type="AntiAkamaiBMPTaskProxyLess",
-    package_name="com.starbucks.mobilecard",
-    version="4.2.1",
-    count=5,
-)
-print(f"got {len(bulk['sensors'])} sensors in one task")
-
-
-# ── 3. Use a sensor on your own HTTP client ─────────────────────────────
-# Akamai validates that the User-Agent matches the device fingerprint
-# embedded in the sensor. ALWAYS send the returned useragent on the
-# same request as the sensor — pasting in your own UA will fail.
-
-import requests  # noqa: E402
-
-resp = requests.post(
-    "https://api.example.com/v1/orders",
-    headers={
-        "X-acf-sensor-data": solution["sensors"][0],
-        "User-Agent": solution["useragent"],
-        "Content-Type": "application/json",
-    },
-    json={"item": "..."},
-)
-print("akamai-protected request status:", resp.status_code)
+# Send one sensor per request in the X-acf-sensor-data header. The sensor
+# describes the device above (hardware / iosVersion on iOS), so keep your
+# request's User-Agent consistent with it. Pass device_id=solution["deviceId"]
+# on later tasks to keep the same device for the whole session.
+print("X-acf-sensor-data:", solution["sensors"][0][:80], "...")

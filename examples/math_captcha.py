@@ -1,9 +1,10 @@
-"""Solve a 'what is 7 + 3?' style math captcha image.
+"""Solve a "what is 7 + 3?" style math captcha image.
 
-Returns synchronously from createTask — no polling.
+Send the captcha image; Capzy reads the expression and returns the result.
 
-Run with:
+Run:
     pip install capzy
+    export CAPZY_API_KEY="capzy_..."
     python math_captcha.py path/to/captcha.png
 """
 
@@ -13,14 +14,15 @@ import sys
 from capzy import CapzyClient
 
 if len(sys.argv) < 2:
-    sys.stderr.write("usage: python math_captcha.py path/to/captcha.png\n")
-    sys.exit(1)
+    sys.exit("usage: python math_captcha.py path/to/captcha.png")
 
 with open(sys.argv[1], "rb") as f:
-    body_b64 = base64.b64encode(f.read()).decode()
+    image_b64 = base64.b64encode(f.read()).decode()
 
-capzy = CapzyClient("capzy_xxxxxxxxxxxxxxxxxxxxxxxx")
+capzy = CapzyClient()  # reads CAPZY_API_KEY
 
-solution = capzy.solve(type="MathCaptchaTask", body=body_b64)
+solution = capzy.solve(type="MathCaptchaTask", body=image_b64)
 
-print("answer:", solution["text"])
+# Type `text` (the result) into the captcha's answer field.
+print("expression:", solution.get("expression"))
+print("answer:    ", solution["text"])

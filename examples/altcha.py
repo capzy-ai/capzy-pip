@@ -1,36 +1,34 @@
-"""Solve ALTCHA (pure proof-of-work).
+"""Solve an ALTCHA proof-of-work challenge.
 
-Run with:
+ALTCHA asks the browser to find a number whose hash matches a challenge the
+server issues. Send the URL the widget fetches its challenge from (the
+widget's `challengeurl` attribute), or the challenge object itself, and
+Capzy returns the payload the widget would have submitted. Set CAPZY_PROXY
+when the challenge endpoint only answers requests from certain IPs.
+
+Run:
     pip install capzy
+    export CAPZY_API_KEY="capzy_..."
     python altcha.py
 """
 
+import os
+
 from capzy import CapzyClient
 
-capzy = CapzyClient("capzy_xxxxxxxxxxxxxxxxxxxxxxxx")
+PROXY = os.environ.get("CAPZY_PROXY")  # optional: "http://user:pass@host:port"
 
-
-# ── 1. Proxyless (recommended — we handle the upstream routing) ─────────
-
-solution = capzy.solve(
-    type="AltchaTaskProxyLess",
-    website_url="https://example.com",
-    # website_key="...",       # only if the page binds challenges to a key
-)
-
-print("payload (proxyless):", solution["payload"])    # paste into `altcha` form field
-
-
-# ── 2. Through your own proxy ────────────────────────────────────────────
+capzy = CapzyClient()  # reads CAPZY_API_KEY
 
 solution = capzy.solve(
-    type="AltchaTask",
-    website_url="https://example.com",
-    proxy_type="http",
-    proxy_address="123.45.67.89",
-    proxy_port=8080,
-    proxy_login="user",
-    proxy_password="pass",
+    type="AltchaTask" if PROXY else "AltchaTaskProxyLess",
+    proxy=PROXY,
+    website_url="https://example.com/contact",
+    challengeURL="https://example.com/api/altcha/challenge",
+    # Or send the challenge object you already fetched instead of challengeURL:
+    # challenge={"algorithm": "SHA-256", "challenge": "...", "salt": "...",
+    #            "maxnumber": 100000, "signature": "..."},
 )
 
-print("payload (via proxy):", solution["payload"])
+# `token` is the base64 payload: submit it as the `altcha` form field.
+print("altcha:", solution["token"])

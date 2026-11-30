@@ -1,17 +1,29 @@
-# Documentation
+# Capzy Python SDK documentation
 
-Local mirror of the docs hosted on [capzy.ai/docs](https://capzy.ai/docs).
-Everything you need to ship a Capzy integration is here:
+Documentation for version 0.1.0 of the `capzy` package. The hosted version of
+the Capzy API documentation is at [capzy.ai/docs](https://capzy.ai/docs).
 
-1. [Installation](./installation.md) — install, system requirements, install-from-source, virtualenv, troubleshooting.
-2. [Getting started](./getting-started.md) — your first solve in 60 seconds, walk-through of `solve()` end to end.
-3. [Authentication & API keys](./authentication.md) — get a key, multiple keys per account, free credits, rotation.
-4. [Pricing](./pricing.md) — full per-task pricing table, refund policy, top-up methods.
-5. [Task type reference](./task-types.md) — every supported task, parameters, returned solution shape.
-6. [Error handling](./error-handling.md) — every exception class, every `errorCode`, what to retry, what not to.
-7. [Proxies](./proxies.md) — when you need one, supported types, format, auth.
-8. [FAQ](./faq.md) — common questions, gotchas, "why isn't this working?"
-9. [Publishing to PyPI](./publishing.md) — internal — how to cut a release once approved.
+## Guides
 
-Need something that's missing? Email **support@capzy.ai** or open an issue at
-[github.com/capzy-ai/capzy-pip/issues](https://github.com/capzy-ai/capzy-pip/issues).
+| Page | Contents |
+|---|---|
+| [Installation](./installation.md) | Requirements, `pip install capzy`, optional extras, installing from source, troubleshooting. |
+| [Getting started](./getting-started.md) | Your first solve, what `solve()` does, the `Solution` object, async usage, the lower-level methods. |
+| [Authentication and API keys](./authentication.md) | Creating a key, the `CAPZY_API_KEY` variable, key limits, concurrency, rotation. |
+| [Task types](./task-types.md) | Every supported task type with its parameters and the fields it returns. |
+| [Browser solvers](./browser-solvers.md) | Solving TikTok, Shopee and Shein captchas inside your own Playwright or Selenium session. |
+| [Proxies](./proxies.md) | When a proxy is required, the `proxy=` format, replaying IP-bound results. |
+| [Error handling](./error-handling.md) | Exception classes, automatic retries, error codes. |
+| [Pricing and billing](./pricing.md) | How solves are billed, free starting credit, checking your balance. |
+| [FAQ](./faq.md) | Common questions. |
+
+## Maintainers
+
+| Page | Contents |
+|---|---|
+| [Publishing a release](./publishing.md) | Internal checklist for releasing a new version to PyPI. |
+
+## Support
+
+* Email: support@capzy.ai
+* Issues: [github.com/capzy-ai/capzy-pip/issues](https://github.com/capzy-ai/capzy-pip/issues)

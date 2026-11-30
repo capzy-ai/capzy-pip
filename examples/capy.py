@@ -1,39 +1,34 @@
-"""Solve Capy Puzzle Captcha.
+"""Solve a Capy puzzle captcha and get the three form values.
 
-Run with:
+Capy shows a jigsaw-style puzzle and, once solved, fills three hidden form
+fields. Use CapyTaskProxyLess by default; set CAPZY_PROXY to solve through
+your own proxy instead.
+
+Run:
     pip install capzy
+    export CAPZY_API_KEY="capzy_..."
     python capy.py
 """
 
+import os
+
 from capzy import CapzyClient
 
-capzy = CapzyClient("capzy_xxxxxxxxxxxxxxxxxxxxxxxx")
+PROXY = os.environ.get("CAPZY_PROXY")  # optional: "http://user:pass@host:port"
 
-
-# ── 1. Proxyless (recommended — we handle the upstream routing) ─────────
-
-solution = capzy.solve(
-    type="CapyTaskProxyLess",
-    website_url="https://example.com",
-    website_key="PUZZLE_CapyKey",
-)
-
-print("captchakey (proxyless):  ", solution["captchakey"])
-print("challengekey (proxyless):", solution["challengekey"])
-print("answer (proxyless):      ", solution["answer"])
-
-
-# ── 2. Through your own proxy ────────────────────────────────────────────
+capzy = CapzyClient()  # reads CAPZY_API_KEY
 
 solution = capzy.solve(
-    type="CapyTask",
-    website_url="https://example.com",
-    website_key="PUZZLE_CapyKey",
-    proxy_type="http",
-    proxy_address="123.45.67.89",
-    proxy_port=8080,
-    proxy_login="user",
-    proxy_password="pass",
+    type="CapyTask" if PROXY else "CapyTaskProxyLess",
+    proxy=PROXY,
+    website_url="https://example.com/login",
+    website_key="PUZZLE_XXXXXXXXXXXXXXXXXXXXXXXXXXXX",  # the k= value in the Capy script URL
+    # Only for sites that host their own Capy server: the host from the page's
+    # <script src=".../puzzle/get_js/?k=..."> tag, for example
+    # apiServer="https://puzzleauth.captchasolutionweb.com",
 )
 
-print("answer (via proxy):", solution["answer"])
+# Copy each value into the hidden field of the same name, then submit.
+print("capy_captchakey:  ", solution["captchakey"])
+print("capy_challengekey:", solution["challengekey"])
+print("capy_answer:      ", solution["answer"])

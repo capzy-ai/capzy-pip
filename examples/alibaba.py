@@ -1,37 +1,29 @@
-"""Solve an Alibaba CAPTCHA.
+"""Solve an Alibaba Cloud CAPTCHA and get the verification token.
 
-Run with:
+Alibaba Cloud CAPTCHA is the puzzle widget used across Alibaba properties
+and by sites hosted on Alibaba Cloud. Use AntiAlibabaCaptchaTaskProxyLess by
+default; set CAPZY_PROXY to solve through your own proxy instead.
+
+Run:
     pip install capzy
+    export CAPZY_API_KEY="capzy_..."
     python alibaba.py
 """
 
+import os
+
 from capzy import CapzyClient
 
-capzy = CapzyClient("capzy_xxxxxxxxxxxxxxxxxxxxxxxx")
+PROXY = os.environ.get("CAPZY_PROXY")  # optional: "http://user:pass@host:port"
 
-
-# ── 1. Proxyless (recommended — we handle the upstream routing) ─────────
-
-solution = capzy.solve(
-    type="AntiAlibabaCaptchaTaskProxyLess",
-    website_url="https://example.com",
-    website_key="X82Y...",      # appkey from the captcha widget
-)
-
-print("token (proxyless):", solution["token"])
-
-
-# ── 2. Through your own proxy ────────────────────────────────────────────
+capzy = CapzyClient()  # reads CAPZY_API_KEY
 
 solution = capzy.solve(
-    type="AntiAlibabaCaptchaTask",
-    website_url="https://example.com",
-    website_key="X82Y...",
-    proxy_type="http",
-    proxy_address="123.45.67.89",
-    proxy_port=8080,
-    proxy_login="user",
-    proxy_password="pass",
+    type="AntiAlibabaCaptchaTask" if PROXY else "AntiAlibabaCaptchaTaskProxyLess",
+    proxy=PROXY,
+    website_url="https://example.com/login",
+    website_key="YOUR_APPKEY",  # the appkey the page passes to the captcha widget
 )
 
-print("token (via proxy):", solution["token"])
+# Submit the token with the form or request the widget protects.
+print("token:", solution["token"])

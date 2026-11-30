@@ -1,37 +1,31 @@
-"""Solve Friendly Captcha (a proof-of-work captcha).
+"""Solve Friendly Captcha and get the solution token.
 
-Run with:
+Friendly Captcha is a proof-of-work widget with no puzzle to click. Use
+FriendlyCaptchaTaskProxyLess by default; set CAPZY_PROXY to solve through
+your own proxy instead.
+
+Run:
     pip install capzy
+    export CAPZY_API_KEY="capzy_..."
     python friendly_captcha.py
 """
 
+import os
+
 from capzy import CapzyClient
 
-capzy = CapzyClient("capzy_xxxxxxxxxxxxxxxxxxxxxxxx")
+PROXY = os.environ.get("CAPZY_PROXY")  # optional: "http://user:pass@host:port"
 
-
-# ── 1. Proxyless (recommended — we handle the upstream routing) ─────────
-
-solution = capzy.solve(
-    type="FriendlyCaptchaTaskProxyLess",
-    website_url="https://example.com",
-    website_key="FCMST6...",    # data-sitekey on the widget
-)
-
-print("solution (proxyless):", solution["token"])
-
-
-# ── 2. Through your own proxy ────────────────────────────────────────────
+capzy = CapzyClient()  # reads CAPZY_API_KEY
 
 solution = capzy.solve(
-    type="FriendlyCaptchaTask",
-    website_url="https://example.com",
-    website_key="FCMST6...",
-    proxy_type="http",
-    proxy_address="123.45.67.89",
-    proxy_port=8080,
-    proxy_login="user",
-    proxy_password="pass",
+    type="FriendlyCaptchaTask" if PROXY else "FriendlyCaptchaTaskProxyLess",
+    proxy=PROXY,
+    website_url="https://example.com/signup",
+    website_key="FCMXXXXXXXXXXXXX",  # data-sitekey on the .frc-captcha element
+    version="1",                     # "2" for widgets loaded from frcapi.com
 )
 
-print("solution (via proxy):", solution["token"])
+# Put the token in the frc-captcha-solution form field (v2 widgets use
+# frc-captcha-response), then submit the form.
+print("token:", solution["token"])

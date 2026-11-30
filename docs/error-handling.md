@@ -1,136 +1,93 @@
 # Error handling
 
-Every error raised by the SDK descends from `capzy.CapzyError`. There
-are exactly three you need to catch in normal use.
+Every exception the SDK raises derives from `capzy.CapzyError`, so one
+`except CapzyError` catches all of them.
 
-## The three you'll see in production
+| Exception | Raised when | Charged? |
+|---|---|---|
+| `ApiError` | The API rejected the request: invalid key, missing parameter, wrong task type, empty balance. | No |
+| `TaskFailedError` | The task ran but could not be solved. | No |
+| `TaskTimeoutError` | No answer arrived within `max_wait` (default 180 s). | No |
+| `NetworkError` | The API could not be reached, or answered with something other than a Capzy response, after automatic retries. | No |
 
-### `ApiError`
-
-`createTask` returned `errorId != 0`. The task **was not submitted** — your account was not charged.
+You are only charged for tasks that return a solution.
 
 ```python
-from capzy import CapzyClient, ApiError
+from capzy import (
+    ApiError, CapzyClient, NetworkError, TaskFailedError, TaskTimeoutError,
+)
 
-capzy = CapzyClient("capzy_xxx")
+capzy = CapzyClient()
 try:
-    capzy.solve(
+    solution = capzy.solve(
         type="AntiTurnstileTaskProxyLess",
-        website_url="https://example.com",
-        website_key="0x4AAA...",
+        website_url="https://example.com/login",
+        website_key="0x4AAAAAAA...",
     )
 except ApiError as e:
-    e.error_id              # int
-    e.error_code            # str, e.g. "ERROR_NO_SLOT_AVAILABLE"
-    e.error_description     # human-readable string
-    e.recommended_task_type # str | None — set if API hints you picked the wrong type
-    e.raw                   # full decoded JSON body, for logging
-```
-
-When to retry vs surface:
-
-| `error_code` | Retry? | What to do |
-|---|---|---|
-| `ERROR_KEY_DOES_NOT_EXIST` | No | Fix the API key. |
-| `ERROR_KEY_DISABLED` | No | Mint a new key in the dashboard. |
-| `ERROR_NO_FUNDS` | No | Top up at [capzy.ai/dashboard](https://capzy.ai/dashboard). |
-| `ERROR_RATE_LIMIT` | Yes, with backoff | Your account's concurrency cap was hit. Sleep + retry. |
-| `ERROR_NO_SLOT_AVAILABLE` | Yes | Solver pool is momentarily full. Retry in 1–5s. |
-| `ERROR_WRONG_TASK_TYPE` | Yes, with new type | Use `e.recommended_task_type` to resubmit. |
-| `ERROR_INVALID_TASK_DATA` | No | Check required fields for the task type. |
-| `ERROR_TASK_TYPE_DISABLED` | No | The captcha type is not currently sold. |
-
-### `TaskFailedError`
-
-`getTaskResult` returned `status: "failed"` — the task ran but couldn't be solved. **Automatically refunded.**
-
-```python
-from capzy import TaskFailedError
-
-try:
-    capzy.solve(type="...", **params)
+    print("Rejected:", e.error_code, e.error_description)
+    if e.recommended_task_type:
+        print("Try task type:", e.recommended_task_type)
 except TaskFailedError as e:
-    e.task_id
-    e.error_code        # e.g. "ERROR_RECAPTCHA_INVALID_SITEKEY"
-    e.error_description
-```
-
-Typical fixes: re-fetch the sitekey from the page, change the `page_action` to match what the page actually uses, or try the proxy variant if the token needs to be IP-bound.
-
-### `TaskTimeoutError`
-
-The task did not return a `ready` or `failed` status within `max_wait` seconds (default 180s). **Automatically refunded** by the backend if it later times out server-side.
-
-```python
-from capzy import TaskTimeoutError
-
-try:
-    capzy.solve(type="...", max_wait=60.0, **params)
+    print("Could not solve:", e.task_id, e.error_code)
 except TaskTimeoutError as e:
-    e.task_id
-    e.waited       # seconds
+    print(f"No answer after {e.waited:.0f}s:", e.task_id)
+except NetworkError as e:
+    print("Network problem:", e, e.status_code)
 ```
 
-You can still `capzy.get_task_result(task_id)` afterwards if you want
-to check what happened.
+## What the SDK retries for you
 
-## All exceptions
+`CapzyClient(max_retries=3)` retries transient failures with exponential
+backoff (1 s, 2 s, 4 s, then 8 s, plus a little jitter):
 
-```
-CapzyError                 # base — catch this if you don't care which
-├── ApiError               # createTask rejected
-├── TaskFailedError        # getTaskResult returned status="failed"
-└── TaskTimeoutError       # poll deadline hit before ready/failed
-```
+* capacity limits: `ERROR_NO_SLOT_AVAILABLE`, `ERROR_CONCURRENT_LIMIT`,
+  `ERROR_MAX_TASKS_REACHED`, `ERROR_CATEGORY_CONCURRENCY_CAP`,
+  `ERROR_RATE_LIMITED`;
+* network errors and HTTP 429 / 5xx on `getTaskResult`, `getBalance` and the
+  report calls, which are safe to repeat;
+* on `createTask`, only failures that happened before the request reached the
+  server (DNS failure, connection refused, connect timeout) and HTTP 429 / 503.
 
-Also raised by `CapzyClient.__init__`:
+A `createTask` that may already have reached the server is never sent twice,
+so automatic retries cannot create a duplicate, billed task. Set
+`max_retries=0` to turn retries off.
 
-- `ValueError("api_key is required")` if you pass an empty string.
+`ApiError.retryable` tells you whether an error belongs to the capacity group
+above, which is useful if you run your own retry loop on top.
 
-And by the underlying HTTP layer:
+## When to retry yourself
 
-- `CapzyError("network error ...")` wrapping any `requests.RequestException`.
-- `CapzyError("HTTP 4xx/5xx ...")` if the API returns a non-JSON error body.
+| Situation | What to do |
+|---|---|
+| `TaskFailedError` | Usually retry once or twice. For image tasks, retry with a fresh challenge. |
+| `TaskTimeoutError` | Retry. If it repeats, check the target page and parameters. |
+| `ApiError` with `retryable == True` | Wait a few seconds and retry; you are at your concurrency limit. |
+| `ApiError` otherwise | Fix the request. Retrying the same request returns the same error. |
+| `NetworkError` | Check connectivity, then retry. |
 
-## Retry pattern (recommended)
+The browser solvers in `capzy.solvers` already do this for TikTok, Shopee and
+Shein: unsolvable challenges, timeouts and network errors count as a failed
+attempt and the next attempt uses a fresh challenge. Only errors a retry cannot
+fix (invalid key, empty balance, unavailable task type) are raised. See
+[browser-solvers.md](./browser-solvers.md).
 
-```python
-import time, random
-from capzy import CapzyClient, ApiError, TaskFailedError, TaskTimeoutError
+## Common error codes
 
-capzy = CapzyClient("capzy_xxx")
+| Code | Meaning | Fix |
+|---|---|---|
+| `ERROR_KEY_DOES_NOT_EXIST` | The API key is wrong or was deleted. | Copy the key again from the dashboard. |
+| `ERROR_ZERO_BALANCE` | The account has no funds. | Top up at https://capzy.ai/dashboard. |
+| `ERROR_TASK_NOT_SUPPORTED` | Unknown or disabled task type. | Check the `type` against [task-types.md](./task-types.md). |
+| `ERROR_TASK_DISABLED_FOR_ACCOUNT` | This task type is turned off for your account. | Contact support@capzy.ai. |
+| `ERROR_INVALID_PARAMS`, `ERROR_INVALID_TASK_DATA` | A required parameter is missing or malformed. | Check the parameters in [task-types.md](./task-types.md). |
+| `ERROR_WEBSITE_URL_REQUIRED` | `website_url` is missing. | Pass the page URL where the captcha appears. |
+| `ERROR_PROXY_REQUIRED` | This captcha's answer only works from the IP that solved it. | Use the non-`ProxyLess` type with `proxy="http://user:pass@host:port"`. See [proxies.md](./proxies.md). |
+| `ERROR_BAD_SITEKEY` | The site key does not match the page. | Re-read the site key from the page. |
+| `ERROR_CAPTCHA_UNSOLVABLE` | The challenge could not be solved (raised as `TaskFailedError`). | Retry, with a fresh challenge for image tasks. |
+| `ERROR_CONCURRENT_LIMIT`, `ERROR_MAX_TASKS_REACHED`, `ERROR_NO_SLOT_AVAILABLE` | Too many tasks in flight. | Retried automatically; lower your concurrency or request a higher limit. |
+| `ERROR_RATE_LIMITED` | Too many requests per second. | Retried automatically; poll less often. |
+| `ERROR_IP_NOT_ALLOWED`, `ERROR_IP_BLOCKED` | The key is restricted to other IPs, or this IP is blocked. | Check the key's IP allow-list in the dashboard. |
+| `ERROR_ACCOUNT_SUSPENDED` | The account is suspended. | Contact support@capzy.ai. |
 
-def solve_with_retry(type_, attempts=3, **params):
-    for i in range(attempts):
-        try:
-            return capzy.solve(type=type_, **params)
-        except ApiError as e:
-            if e.error_code in ("ERROR_RATE_LIMIT", "ERROR_NO_SLOT_AVAILABLE"):
-                time.sleep((2 ** i) + random.random())
-                continue
-            raise              # non-retriable
-        except TaskFailedError:
-            time.sleep(1.0)    # transient solver miss — let the pool re-roll
-            continue
-        except TaskTimeoutError:
-            continue           # already refunded — try again
-    raise RuntimeError(f"solve failed after {attempts} attempts")
-
-solve_with_retry(
-    "AntiTurnstileTaskProxyLess",
-    website_url="https://example.com",
-    website_key="0x4AAA...",
-)
-```
-
-## Refund audit trail
-
-Every refund posts as a `refund` transaction visible at
-[capzy.ai/dashboard](https://capzy.ai/dashboard) → Transactions. The
-amount equals the original charge for that task. If you ever suspect a
-refund is missing, the task UUID (`e.task_id`) is enough for support to
-look it up — email `support@capzy.ai`.
-
----
-
-Next: [Proxies →](./proxies.md)
+`ApiError.raw` holds the full JSON response if you need anything else from it.

@@ -1,38 +1,38 @@
-"""Solve a Kasada (KPSDK) challenge.
+"""Solve Kasada and get the x-kpsdk-* headers for the protected request.
 
-Returns the x-kpsdk-* headers you should replay on subsequent requests.
+Kasada guards logins and APIs by requiring x-kpsdk-* headers that its script
+computes in the browser. They are bound to the IP that produced them, so
+KasadaCaptchaTask always runs through your own proxy and you send the
+protected request through that same proxy.
 
-Run with:
+Run:
     pip install capzy
+    export CAPZY_API_KEY="capzy_..."
+    export CAPZY_PROXY="http://user:pass@host:port"
     python kasada.py
 """
 
+import os
+import sys
+
 from capzy import CapzyClient
 
-capzy = CapzyClient("capzy_xxxxxxxxxxxxxxxxxxxxxxxx")
+PROXY = os.environ.get("CAPZY_PROXY")
+if not PROXY:
+    sys.exit("Set CAPZY_PROXY=http://user:pass@host:port. "
+             "Kasada headers only work from the IP that produced them.")
 
-
-# ── 1. Proxyless (recommended — we handle the upstream routing) ─────────
-
-solution = capzy.solve(
-    type="KasadaCaptchaTaskProxyLess",
-    website_url="https://example.com",
-)
-
-print("x-kpsdk-ct (proxyless):", solution.get("x-kpsdk-ct"))
-print("x-kpsdk-cd (proxyless):", solution.get("x-kpsdk-cd"))
-
-
-# ── 2. Through your own proxy ────────────────────────────────────────────
+capzy = CapzyClient()  # reads CAPZY_API_KEY
 
 solution = capzy.solve(
     type="KasadaCaptchaTask",
-    website_url="https://example.com",
-    proxy_type="http",
-    proxy_address="123.45.67.89",
-    proxy_port=8080,
-    proxy_login="user",
-    proxy_password="pass",
+    proxy=PROXY,
+    website_url="https://example.com/login",  # an HTML page on the protected site
 )
 
-print("x-kpsdk-ct (via proxy):", solution.get("x-kpsdk-ct"))
+# Send every non-empty x-kpsdk-* header, the returned User-Agent and the
+# KP_UIDz cookies on the protected request, through the same proxy.
+headers = {k: v for k, v in solution.items() if k.startswith("x-kpsdk-") and v}
+headers["User-Agent"] = solution["userAgent"]
+print("headers:", headers)
+print("cookies:", solution["cookies"])

@@ -1,31 +1,38 @@
-"""Solve a DataDome slider challenge.
+"""Solve a DataDome challenge and get the datadome cookie.
 
-A proxy is required. Use the same proxy + user-agent on the replay
-request — DataDome cookies are bound to the egress IP + UA fingerprint.
+DataDome blocks suspicious visitors with a slider or device-check page and
+lets them through with a `datadome` cookie. The cookie is bound to the IP and
+User-Agent that solved it, so DataDomeSlider always runs through your own
+proxy and you replay with that same proxy and User-Agent.
 
-Run with:
+Run:
     pip install capzy
+    export CAPZY_API_KEY="capzy_..."
+    export CAPZY_PROXY="http://user:pass@host:port"
     python datadome.py
 """
 
+import os
+import sys
+
 from capzy import CapzyClient
 
-capzy = CapzyClient("capzy_xxxxxxxxxxxxxxxxxxxxxxxx")
+PROXY = os.environ.get("CAPZY_PROXY")
+if not PROXY:
+    sys.exit("Set CAPZY_PROXY=http://user:pass@host:port. "
+             "The datadome cookie only works from the IP that solved it.")
+
+capzy = CapzyClient()  # reads CAPZY_API_KEY
 
 solution = capzy.solve(
-    type="DataDomeSliderTask",
-    website_url="https://example.com",
-    captcha_url="https://geo.captcha-delivery.com/captcha/?initialCid=...",
-    user_agent=(
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/126.0.0.0 Safari/537.36"
-    ),
-    proxy_type="http",          # http | https | socks4 | socks5
-    proxy_address="123.45.67.89",
-    proxy_port=8080,
-    proxy_login="user",
-    proxy_password="pass",
+    type="DataDomeSlider",
+    proxy=PROXY,
+    website_url="https://example.com/protected-page",
+    # user_agent="Mozilla/5.0 ...",  # optional: solve with the UA you will replay with
 )
 
-print("cookie:", solution["cookie"])   # set this as `datadome` on subsequent requests
+# Set the cookie datadome=<token> and send the returned User-Agent, through
+# the same proxy. `cookie` is the same value as a full Set-Cookie string.
+print("datadome:  ", solution["token"])
+print("userAgent: ", solution.get("userAgent"))
+print("Set-Cookie:", solution.get("cookie"))

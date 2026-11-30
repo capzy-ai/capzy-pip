@@ -1,76 +1,129 @@
 # Publishing a release
 
-The repo uploads to PyPI automatically via GitHub Actions + **Trusted
-Publisher (OIDC)** — there are no secrets stored anywhere. The
-`.github/workflows/publish.yml` workflow fires on every GitHub Release
-and uploads the built sdist + wheel.
+Internal checklist for maintainers.
 
-> Trusted Publisher is configured at
-> https://pypi.org/manage/account/publishing/ → project `capzy` → owner
-> `capzy-ai`, repo `capzy-pip`, workflow `publish.yml`.
+Releases are uploaded to PyPI by the GitHub Actions workflow
+[`.github/workflows/publish.yml`](../.github/workflows/publish.yml). It runs
+when a GitHub Release is published (and can also be started by hand from the
+Actions tab). The workflow builds the sdist and wheel with `python -m build`,
+validates them with `twine check`, and uploads them using PyPI Trusted
+Publishing (OIDC), so no API token is stored in the repository.
 
-## Cutting a release
+The workflow does not run the test suite. Run it locally before tagging.
 
-1. **Bump the version** in two places (they must match):
-   - `pyproject.toml` → `version = "X.Y.Z"`
-   - `capzy/_version.py` → `__version__ = "X.Y.Z"`
+Trusted Publishing is configured on PyPI at
+https://pypi.org/manage/account/publishing/ for project `capzy`, owner
+`capzy-ai`, repository `capzy-pip`, workflow `publish.yml`.
 
-2. **Add a CHANGELOG entry** in [`CHANGELOG.md`](../CHANGELOG.md) under a
-   new `## [X.Y.Z] — YYYY-MM-DD` heading.
+## Where the version lives
 
-3. **Commit + push to `main`:**
+The version is defined in one place, `capzy/_version.py`:
+
+```python
+__version__ = "0.1.0"
+```
+
+`pyproject.toml` declares the version as dynamic and hatchling reads it from
+that file (`[tool.hatch.version] path = "capzy/_version.py"`). Do not add a
+`version =` line to `pyproject.toml`.
+
+## Release steps
+
+1. **Update the version** in `capzy/_version.py`, following
+   [Semantic Versioning](https://semver.org/).
+
+2. **Update the changelog.** Add a section to [CHANGELOG.md](../CHANGELOG.md)
+   under a new `## [X.Y.Z] - YYYY-MM-DD` heading.
+
+3. **Run the tests.**
+
    ```bash
-   git add pyproject.toml capzy/_version.py CHANGELOG.md
-   git commit -m "vX.Y.Z"
+   pip install -e ".[dev]"
+   pytest
+   ```
+
+   The browser-solver tests are skipped when Playwright or Selenium is not
+   installed. To run them as well:
+
+   ```bash
+   pip install playwright selenium
+   playwright install chromium
+   pytest
+   ```
+
+4. **Build and check the distributions locally.**
+
+   ```bash
+   rm -rf dist/
+   python -m pip install --upgrade build twine
+   python -m build
+   python -m twine check dist/*
+   ```
+
+   Confirm that the file names in `dist/` carry the new version, for example
+   `capzy-X.Y.Z-py3-none-any.whl` and `capzy-X.Y.Z.tar.gz`.
+
+5. **Commit and push to `main`.**
+
+   ```bash
+   git add capzy/_version.py CHANGELOG.md
+   git commit -m "Release vX.Y.Z"
    git push origin main
    ```
 
-4. **Tag + push the tag:**
+6. **Tag the release commit.**
+
    ```bash
    git tag -a vX.Y.Z -m "vX.Y.Z"
    git push origin vX.Y.Z
    ```
 
-5. **Draft + publish the release on GitHub:**
-   - https://github.com/capzy-ai/capzy-pip/releases/new
-   - Pick the tag you just pushed.
-   - Title: `vX.Y.Z`.
-   - Body: paste the CHANGELOG entry for this version.
-   - **Publish release.**
+7. **Publish the GitHub Release.** At
+   https://github.com/capzy-ai/capzy-pip/releases/new, choose the tag, set the
+   title to `vX.Y.Z`, paste the changelog section as the description and
+   select **Publish release**. With the GitHub CLI:
 
-6. **Watch it deploy:**
-   https://github.com/capzy-ai/capzy-pip/actions — the
-   `Publish to PyPI` workflow runs in ~60 seconds.
-
-7. **Verify:**
    ```bash
-   python -m venv /tmp/capzy-smoke
-   /tmp/capzy-smoke/bin/pip install --upgrade capzy
-   /tmp/capzy-smoke/bin/python -c "import capzy; print(capzy.__version__)"
+   gh release create vX.Y.Z --title "vX.Y.Z" --notes "<changelog section>"
    ```
 
-## If a release goes wrong
+8. **Watch the workflow.** The **Publish to PyPI** run appears at
+   https://github.com/capzy-ai/capzy-pip/actions and usually finishes within a
+   few minutes.
 
-- **Wrong content uploaded:** PyPI does NOT allow re-uploading the same
-  version. You can `yank` the bad release (still installable for people
-  who pinned it, hidden from `pip install capzy`) at
-  https://pypi.org/manage/project/capzy/release/X.Y.Z/ → Yank.
-- **Workflow failed mid-upload:** safe to re-run the failed
-  `Publish to PyPI` job from the Actions tab — Trusted Publisher mints
-  a fresh OIDC token each run.
-- **Need to roll back:** bump version and ship a `X.Y.(Z+1)` with the
-  desired contents. Yanking does not delete; it just deprioritises.
+9. **Verify the published package** in a clean virtual environment:
 
-## Optional: add a manual-approval gate
+   ```bash
+   python -m venv /tmp/capzy-check
+   /tmp/capzy-check/bin/pip install --upgrade capzy
+   /tmp/capzy-check/bin/python -c "import capzy; print(capzy.__version__)"
+   ```
 
-If you want a human-in-the-loop confirmation before each PyPI upload:
+   On Windows, use `\tmp\capzy-check\Scripts\` in place of
+   `/tmp/capzy-check/bin/`. Also check the project page at
+   https://pypi.org/project/capzy/.
 
-1. GitHub repo → Settings → Environments → **New environment** → name
-   `pypi` → enable **Required reviewers** and add yourself.
-2. In `.github/workflows/publish.yml`, uncomment the
-   `environment: pypi` line under the `publish` job.
-3. On the PyPI Trusted Publisher form, set **Environment name** to
-   `pypi` to match.
+## If something goes wrong
 
-Every release will then wait for your approval click in the Actions UI
-before uploading.
+* **The workflow failed before uploading.** Fix the cause and re-run the
+  failed job from the Actions tab. Trusted Publishing issues a fresh token for
+  every run.
+* **A bad release was uploaded.** PyPI never accepts the same version twice.
+  Yank the release at https://pypi.org/manage/project/capzy/releases/ (it stays
+  installable for anyone who pinned it, but `pip install capzy` skips it),
+  then release a new patch version with the fix.
+* **The workflow was started by hand.** A manual run builds whatever version
+  is on the selected branch. If that version is already on PyPI, the upload
+  is rejected.
+
+## Optional: require approval before upload
+
+1. In the GitHub repository, open **Settings**, **Environments**, create an
+   environment named `pypi` and add required reviewers.
+2. In `.github/workflows/publish.yml`, uncomment the `environment: pypi` line
+   of the `publish` job.
+3. In the Trusted Publisher settings on PyPI, set **Environment name** to
+   `pypi`.
+
+Each release then waits for a reviewer's approval in the Actions UI before it
+is uploaded.

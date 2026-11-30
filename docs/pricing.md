@@ -1,83 +1,64 @@
-# Pricing
+# Pricing and billing
 
-All prices are USD per successful solve. **Failed and timed-out tasks are automatically refunded** — refunds post as real `refund` transactions visible in your dashboard, so you can audit them.
+Current prices for every task type are listed at
+[capzy.ai/solvers](https://capzy.ai/solvers). Prices are not repeated here
+because they change over time; the solvers page is always current.
 
-Live source of truth: **[capzy.ai/pricing](https://capzy.ai/pricing)**. The tables below are reproduced from the same backend config that powers the API.
+## How billing works
 
-## Token-based captchas
+* **Pay per solved task.** Each task type has a price per solve, in USD,
+  deducted from your prepaid account balance.
+* **Failed and timed-out tasks are not charged.** If a task ends with
+  `TaskFailedError` or does not finish in time, any amount reserved for it is
+  refunded automatically and the refund appears in your transaction history.
+* **Rejected requests are not charged.** A `createTask` request that the API
+  rejects (`ApiError`, for example a missing parameter) does not create a
+  billable task.
+* **Retries do not double-charge.** The SDK never re-sends a `createTask` that
+  may already have reached the server.
 
-| Captcha | Task type | Price |
-|---|---|---|
-| Cloudflare Turnstile | `AntiTurnstileTaskProxyLess` | **$0.0012** |
-| Cloudflare Turnstile (proxy) | `AntiTurnstileTask` | $0.0012 |
-| Cloudflare Challenge (full JS) | `AntiCloudflareTask` | $0.005 |
-| CaptchaFox | `CaptchaFoxTaskProxyLess` | **$0.0012** |
-| CaptchaFox (proxy) | `CaptchaFoxTask` | $0.0012 |
-| reCAPTCHA v2 | `ReCaptchaV2TaskProxyLess` | **$0.002** |
-| reCAPTCHA v2 (proxy) | `ReCaptchaV2Task` | $0.002 |
-| reCAPTCHA v2 Enterprise | `ReCaptchaV2EnterpriseTaskProxyLess` | $0.004 |
-| reCAPTCHA v3 | `ReCaptchaV3TaskProxyLess` | **$0.0015** |
-| reCAPTCHA v3 (proxy) | `ReCaptchaV3Task` | $0.0015 |
-| reCAPTCHA v3 Enterprise | `ReCaptchaV3EnterpriseTaskProxyLess` | $0.005 |
-| FunCaptcha | `FunCaptchaTaskProxyLess` | $0.004 |
-| GeeTest v4 | `GeeTestTaskProxyLess` / `GeeTestV4TaskProxyLess` | **$0.003** |
-| GeeTest v3 | `GeeTestV3TaskProxyLess` | $0.0035 |
-| Friendly Captcha | `FriendlyCaptchaTaskProxyLess` | $0.002 |
-| MTCaptcha | `MtCaptchaTaskProxyLess` | $0.002 |
-| ALTCHA | `AltchaTaskProxyLess` | $0.001 |
-| Lemin | `LeminTaskProxyLess` | $0.0015 |
-| Capy | `CapyTaskProxyLess` | $0.002 |
-| NetEase Yidun | `YidunSliderTaskProxyLess` | $0.003 |
-| Yandex SmartCaptcha | `YandexSmartCaptchaTaskProxyLess` | $0.025 |
-| Binance bCAPTCHA2 | `BinanceCaptchaTask` | $0.003 |
-| Tencent | `TencentTaskProxyLess` | $0.002 |
-| Shopee Slider | `ShopeeSliderTaskProxyLess` | $0.002 |
-| Shopee Curve | `ShopeeCurveTaskProxyLess` | $0.003 |
-| Temu | `TemuCaptchaTaskProxyLess` | $0.002 |
-| Alibaba | `AntiAlibabaCaptchaTaskProxyLess` | $0.003 |
+The amount charged for a solve is available on the result when the API reports
+it:
 
-## Anti-bot platforms
+```python
+from capzy import CapzyClient
 
-| Platform | Task type | Price |
-|---|---|---|
-| AWS WAF (full challenge) | `AntiAwsWafTaskProxyLess` | $0.012 |
-| AWS WAF (proxy) | `AntiAwsWafTask` | $0.008 |
-| AWS WAF image classify only | `AwsWafClassification` | **$0.0008** |
-| DataDome Slider | `DataDomeSliderTask` | $0.04 |
-| PerimeterX | `AntiPerimeterXTaskProxyLess` | $0.04 |
-| PerimeterX (proxy) | `AntiPerimeterXTask` | $0.025 |
-| Imperva Incapsula | `AntiImpervaTaskProxyLess` | $0.04 |
-| Imperva Incapsula (proxy) | `AntiImpervaTask` | $0.025 |
-| Akamai BMP (mobile) | `AntiAkamaiBMPTaskProxyLess` | $0.05 |
-| Akamai BMP (mobile, proxy) | `AntiAkamaiBMPTask` | $0.03 |
-| Kasada | `KasadaCaptchaTaskProxyLess` | $0.005 |
+capzy = CapzyClient()
+solution = capzy.solve(
+    type="AntiTurnstileTaskProxyLess",
+    website_url="https://example.com/login",
+    website_key="0x4AAAAAAA...",
+)
+print(solution.cost)   # USD, or None if the API did not report it
+```
 
-## Image-based
+## Free starting credit
 
-| Type | Task type | Price |
-|---|---|---|
-| Image-to-Text | `ImageToTextTask` | **$0.001** |
-| Math Captcha | `MathCaptchaTask` | $0.001 |
-| Coordinates Click | `CoordinatesTask` | $0.001 |
-| Rotate | `RotateTask` | $0.001 |
+New accounts receive $0.10 of free credit once the email address is verified.
+It is added to your balance like any other credit and is enough to test an
+integration end to end.
+
+## Balance
+
+Check your balance from code:
+
+```python
+from capzy import CapzyClient
+
+capzy = CapzyClient()
+print(f"${capzy.get_balance():.4f}")
+```
+
+Add funds from the [dashboard](https://capzy.ai/dashboard). When the balance
+is too low for a task, `createTask` is rejected with an `ApiError` (for
+example `ERROR_ZERO_BALANCE`) and no task is created.
+
+One balance is shared by all API keys of an account.
 
 ## Volume
 
-There are no volume tiers. The headline price *is* the price. Big customers send us emails (we have a few) and we work out custom solver routing where it makes sense, but there is no minimum spend and no marketing tier you need to unlock.
-
-## How refunds work
-
-- Failed (`status: "failed"`) → automatic refund, posts as a `refund` transaction.
-- Timed out at the server-side hard timeout → automatic refund.
-- The Python SDK exposes `e.error_code` on `TaskFailedError` so you can branch on the specific failure mode if you want to retry with a different task type / proxy.
-
-## Top-up methods
-
-- **Stripe** — Visa / Mastercard / Amex / Apple Pay / Google Pay / SEPA / iDEAL.
-- **MixPay** — USDT (Tron, BSC, Ethereum, Polygon), BTC, ETH, BNB, SOL, TON, DOGE, and 30+ more.
-
-No subscription, no minimum top-up.
+For high or sustained volumes, contact support@capzy.ai.
 
 ---
 
-Next: [Task type reference →](./task-types.md)
+Next: [Task types](./task-types.md)

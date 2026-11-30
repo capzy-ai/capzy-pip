@@ -1,77 +1,91 @@
-# Authentication & API keys
+# Authentication and API keys
 
-## Free credits on every new account
+Every request to the Capzy API carries an API key. The SDK sends it for you as
+the `clientKey` field of each request body.
 
-When you sign up at **[capzy.ai/auth/register](https://capzy.ai/auth/register)**, **$0.10 in real credits** is posted to your account as a `bonus` transaction. No credit card required, no email-verification gate, no trial expiry. It behaves exactly like any other balance — you can audit it in your dashboard's payment log.
+## Create a key
 
-That's enough to:
+1. Sign up at [capzy.ai/auth/register](https://capzy.ai/auth/register) or sign
+   in to the [dashboard](https://capzy.ai/dashboard).
+2. Open [API keys](https://capzy.ai/dashboard/api-keys) and create a key. A
+   descriptive name (for example `scraper-prod`) helps when you have several.
+3. Copy the key when it is shown. Keys start with `capzy_`.
 
-| Captcha | Solves you can run |
-|---|---|
-| Image-to-Text | ~100 |
-| Cloudflare Turnstile | ~83 |
-| CaptchaFox | ~83 |
-| reCAPTCHA v3 | ~66 |
-| reCAPTCHA v2 | ~50 |
-| GeeTest v4 | ~33 |
+New accounts receive $0.10 of free credit once the email address is verified.
+See [Pricing and billing](./pricing.md).
 
-When the bonus runs out, top up with **Stripe** (card, Apple Pay, Google Pay) or **MixPay** (USDT, BTC, 30+ coins). No subscription, no minimum, no monthly retainer.
+## Give the key to the SDK
 
-## Creating an API key
+The recommended way is the `CAPZY_API_KEY` environment variable, which keeps
+the key out of your source code:
 
-1. Sign in at **[capzy.ai/dashboard](https://capzy.ai/dashboard)**.
-2. Open the **API keys** tab.
-3. Click **New key**. Give it a label (e.g. `prod-scraper-east`) and save.
-4. **Copy the key now** — it is shown once. Lost keys can be revoked but not recovered.
-
-A key looks like `capzy_` followed by ~24 random characters.
-
-## Using the key
+```bash
+export CAPZY_API_KEY="capzy_..."
+```
 
 ```python
 from capzy import CapzyClient
 
-capzy = CapzyClient("capzy_xxxxxxxxxxxxxxxxxxxxxxxx")
+capzy = CapzyClient()  # reads CAPZY_API_KEY
 ```
 
-Or — recommended for any real deployment — read from the environment:
+You can also pass the key explicitly, for example when it comes from a secrets
+manager:
 
 ```python
-import os
-from capzy import CapzyClient
-
-capzy = CapzyClient(os.environ["CAPZY_API_KEY"])
+capzy = CapzyClient(api_key="capzy_...")
 ```
 
-## Multiple keys per account
+An explicit `api_key` takes precedence over the environment variable. If
+neither is set, `CapzyClient()` raises `ValueError`. `AsyncCapzyClient` and the
+browser solvers in `capzy.solvers` read the key the same way.
 
-You can mint as many keys as you want. Each key is independently tracked:
+## Keep keys secret
 
-- per-key spend
-- per-key task success rate
-- per-key concurrency limit
-- per-key revocation (kill one without affecting others)
+* Do not commit keys to source control or ship them in client-side code.
+* Use a separate key per service or environment, so one can be revoked
+  without affecting the others.
+* A key can be limited to a list of IP addresses in the dashboard. Requests
+  from other addresses are rejected with `ERROR_IP_NOT_ALLOWED`.
 
-A common setup:
+## Multiple keys
 
-- one key per service / region / environment
-- a separate key for CI / staging
-- a "kill switch" key with a tight concurrency limit, used for any code path you don't fully trust yet
+An account can hold several active keys. How many keys can be active, and how
+many can be created per week, depends on your account tier. All keys of an
+account draw from the same balance.
 
-## Rotating a key
+## Concurrency limits
 
-1. Mint a new key.
-2. Roll the new key into your deployment.
-3. Revoke the old key from the dashboard. In-flight tasks finish; new `createTask` requests on the old key are rejected with `ERROR_KEY_DOES_NOT_EXIST`.
+All personal API keys share one account concurrency limit: the number of
+tasks that can be in progress at the same time.
 
-## What happens to balance on key revocation
+* New accounts start on the **Free** tier with **5** simultaneous solver tasks.
+* The first completed deposit moves an account to the **Regular** tier with
+  **20**.
+* Existing accounts keep their configured limits, and custom limits can be
+  assigned. Tier names may change.
 
-Nothing. Balance is account-wide, not key-scoped. Revoking a key just blocks that token from making API calls — your dollars are still there for the remaining keys.
+Your current tier and limits are shown on
+[API keys](https://capzy.ai/dashboard/api-keys). To request a higher limit,
+choose **Request higher concurrency**, enter the amount you need and describe
+your workload. The request is free and reviewed by support; your current limit
+applies until it is approved. See
+[Account tiers and limits](https://docs.capzy.ai/solver/limits).
 
-## Why not use an `Authorization` header?
+When you reach the limit, `createTask` returns `ERROR_CONCURRENT_LIMIT` or
+`ERROR_MAX_TASKS_REACHED`. The SDK retries these automatically with backoff
+(see [Error handling](./error-handling.md)).
 
-The Capzy API follows the `createTask` / `getTaskResult` shape that has become the de-facto industry standard. Tokens travel in the JSON body as `clientKey`. This means any script you already have, written against the same shape, ports to Capzy by changing one constant (`base_url`).
+## Rotate a key
+
+1. Create a new key.
+2. Deploy the new key to your services.
+3. Revoke the old key in the dashboard. Requests made with a revoked key are
+   rejected with `ERROR_KEY_DOES_NOT_EXIST`.
+
+Revoking a key does not affect your balance, which belongs to the account and
+not to a key.
 
 ---
 
-Next: [Pricing →](./pricing.md)
+Next: [Pricing and billing](./pricing.md)

@@ -1,45 +1,34 @@
-"""Solve GeeTest v3.
+"""Solve a GeeTest v3 captcha and get the three validation values.
 
-gt + challenge are issued by the target site and rotate on each load.
-Grab them from the page (or your own fetch) just before solving.
+GeeTest v3 pages load the widget with a static `gt` key and a one-time
+`challenge` that the site's backend issues on every page load, so fetch a
+fresh challenge right before each solve. Use GeeTestV3TaskProxyLess by
+default; set CAPZY_PROXY to solve through your own proxy. For the newer
+captchaId-based widget, use geetest_v4.py.
 
-Run with:
+Run:
     pip install capzy
+    export CAPZY_API_KEY="capzy_..."
     python geetest_v3.py
 """
 
+import os
+
 from capzy import CapzyClient
 
-capzy = CapzyClient("capzy_xxxxxxxxxxxxxxxxxxxxxxxx")
+PROXY = os.environ.get("CAPZY_PROXY")  # optional: "http://user:pass@host:port"
 
-
-# ── 1. Proxyless (recommended — we handle the upstream routing) ─────────
-
-solution = capzy.solve(
-    type="GeeTestV3TaskProxyLess",
-    website_url="https://example.com",
-    gt="022397c99c9f646f6477822485f30404",
-    challenge="b6e7caefb2533fd5b1fb05c1a3aebd6e",
-    # geetest_api_server_subdomain="api.geetest.com",   # optional
-)
-
-print("challenge (proxyless):", solution["challenge"])
-print("validate (proxyless):", solution["validate"])
-print("seccode (proxyless):", solution["seccode"])
-
-
-# ── 2. Through your own proxy ────────────────────────────────────────────
+capzy = CapzyClient()  # reads CAPZY_API_KEY
 
 solution = capzy.solve(
-    type="GeeTestV3Task",
-    website_url="https://example.com",
-    gt="022397c99c9f646f6477822485f30404",
-    challenge="b6e7caefb2533fd5b1fb05c1a3aebd6e",
-    proxy_type="http",
-    proxy_address="123.45.67.89",
-    proxy_port=8080,
-    proxy_login="user",
-    proxy_password="pass",
+    type="GeeTestV3Task" if PROXY else "GeeTestV3TaskProxyLess",
+    proxy=PROXY,
+    website_url="https://example.com/login",
+    gt="022397c99c9f646f6477822485f30404",         # static per site
+    challenge="b6e7caefb2533fd5b1fb05c1a3aebd6e",  # fresh from the site, single-use
 )
 
-print("validate (via proxy):", solution["validate"])
+# Submit these as geetest_challenge, geetest_validate and geetest_seccode.
+print("geetest_challenge:", solution["challenge"])
+print("geetest_validate: ", solution["validate"])
+print("geetest_seccode:  ", solution["seccode"])

@@ -1,42 +1,34 @@
-"""Solve reCAPTCHA v3 Enterprise.
+"""Solve reCAPTCHA v3 Enterprise and get a response token.
 
-Run with:
+Use this when the page loads recaptcha/enterprise.js and calls
+grecaptcha.enterprise.execute(sitekey, {action: "..."}); for the standard
+widget, use recaptcha_v3.py. Use ReCaptchaV3EnterpriseTaskProxyLess by
+default; set CAPZY_PROXY to solve through your own proxy instead.
+
+Run:
     pip install capzy
+    export CAPZY_API_KEY="capzy_..."
     python recaptcha_v3_enterprise.py
 """
 
+import os
+
 from capzy import CapzyClient
 
-capzy = CapzyClient("capzy_xxxxxxxxxxxxxxxxxxxxxxxx")
+PROXY = os.environ.get("CAPZY_PROXY")  # optional: "http://user:pass@host:port"
 
-
-# ── 1. Proxyless (recommended — we handle the upstream routing) ─────────
-
-solution = capzy.solve(
-    type="ReCaptchaV3EnterpriseTaskProxyLess",
-    website_url="https://example.com",
-    website_key="6Lc_aCMTAAAAAB...",
-    page_action="checkout",
-    min_score=0.7,
-    # api_domain="recaptcha.net",   # for .net deployments
-)
-
-print("token (proxyless):", solution["gRecaptchaResponse"])
-
-
-# ── 2. Through your own proxy ────────────────────────────────────────────
+capzy = CapzyClient()  # reads CAPZY_API_KEY
 
 solution = capzy.solve(
-    type="ReCaptchaV3EnterpriseTask",
-    website_url="https://example.com",
-    website_key="6Lc_aCMTAAAAAB...",
+    type="ReCaptchaV3EnterpriseTask" if PROXY else "ReCaptchaV3EnterpriseTaskProxyLess",
+    proxy=PROXY,
+    website_url="https://example.com/checkout",
+    website_key="6LcXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",  # the render= key in enterprise.js
     page_action="checkout",
-    min_score=0.7,
-    proxy_type="http",
-    proxy_address="123.45.67.89",
-    proxy_port=8080,
-    proxy_login="user",
-    proxy_password="pass",
+    # enterprise_payload={"s": "..."},  # only if the page passes one to execute()
+    # api_domain="www.recaptcha.net",   # if the page loads from recaptcha.net
 )
 
-print("token (via proxy):", solution["gRecaptchaResponse"])
+# Send the token where the page's own script would (usually a token field in
+# the request body).
+print("token:", solution["gRecaptchaResponse"])

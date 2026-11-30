@@ -1,37 +1,32 @@
-"""Solve a NetEase Yidun slider captcha.
+"""Solve a NetEase Yidun captcha and get the validate token.
 
-Run with:
+NetEase Yidun (also called NECaptcha) serves sliders and click puzzles; one
+task type handles whichever variant the page shows. The token is bound to
+the User-Agent, so submit it with the returned User-Agent. Use
+YidunTaskProxyLess by default; set CAPZY_PROXY to use your own proxy.
+
+Run:
     pip install capzy
+    export CAPZY_API_KEY="capzy_..."
     python yidun.py
 """
 
+import os
+
 from capzy import CapzyClient
 
-capzy = CapzyClient("capzy_xxxxxxxxxxxxxxxxxxxxxxxx")
+PROXY = os.environ.get("CAPZY_PROXY")  # optional: "http://user:pass@host:port"
 
-
-# ── 1. Proxyless (recommended — we handle the upstream routing) ─────────
-
-solution = capzy.solve(
-    type="YidunSliderTaskProxyLess",
-    website_url="https://example.com",
-    captcha_id="9a371b56b9474958b59569f47df03555",
-)
-
-print("validate (proxyless):", solution["validate"])
-
-
-# ── 2. Through your own proxy ────────────────────────────────────────────
+capzy = CapzyClient()  # reads CAPZY_API_KEY
 
 solution = capzy.solve(
-    type="YidunSliderTask",
-    website_url="https://example.com",
-    captcha_id="9a371b56b9474958b59569f47df03555",
-    proxy_type="http",
-    proxy_address="123.45.67.89",
-    proxy_port=8080,
-    proxy_login="user",
-    proxy_password="pass",
+    type="YidunTask" if PROXY else "YidunTaskProxyLess",
+    proxy=PROXY,
+    website_url="https://dun.163.com/trial/jigsaw",
+    website_key="5a0e2d04ffa44caba3f740e6a8b0fa84",  # the captchaId passed to initNECaptcha
+    # user_agent="Mozilla/5.0 ...",  # optional: solve with the UA you will submit with
 )
 
-print("validate (via proxy):", solution["validate"])
+# Submit the token as NECaptchaValidate, with the returned User-Agent.
+print("NECaptchaValidate:", solution["token"])
+print("userAgent:        ", solution["userAgent"])

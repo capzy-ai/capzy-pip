@@ -1,38 +1,30 @@
-"""Solve Lemin Cropped Captcha.
+"""Solve a Lemin cropped-piece captcha and get the answer pair.
 
-Run with:
+Lemin asks the visitor to drag a cropped piece into place, then fills two
+hidden form fields. Use LeminTaskProxyLess by default; set CAPZY_PROXY to
+solve through your own proxy instead.
+
+Run:
     pip install capzy
+    export CAPZY_API_KEY="capzy_..."
     python lemin.py
 """
 
+import os
+
 from capzy import CapzyClient
 
-capzy = CapzyClient("capzy_xxxxxxxxxxxxxxxxxxxxxxxx")
+PROXY = os.environ.get("CAPZY_PROXY")  # optional: "http://user:pass@host:port"
 
-
-# ── 1. Proxyless (recommended — we handle the upstream routing) ─────────
-
-solution = capzy.solve(
-    type="LeminTaskProxyLess",
-    website_url="https://example.com",
-    website_key="CROPPED_xxxxxxxxxxxxxxxxxxxx",
-)
-
-print("answer (proxyless):      ", solution["answer"])
-print("challenge_id (proxyless):", solution["challenge_id"])
-
-
-# ── 2. Through your own proxy ────────────────────────────────────────────
+capzy = CapzyClient()  # reads CAPZY_API_KEY
 
 solution = capzy.solve(
-    type="LeminTask",
-    website_url="https://example.com",
-    website_key="CROPPED_xxxxxxxxxxxxxxxxxxxx",
-    proxy_type="http",
-    proxy_address="123.45.67.89",
-    proxy_port=8080,
-    proxy_login="user",
-    proxy_password="pass",
+    type="LeminTask" if PROXY else "LeminTaskProxyLess",
+    proxy=PROXY,
+    website_url="https://example.com/login",
+    website_key="CROPPED_XXXXXXX_XXXXXXXXXXXXXXXX",  # the captcha id in the Lemin script URL
 )
 
-print("answer (via proxy):", solution["answer"])
+# Put these in the lemin_answer and lemin_challenge_id form fields.
+print("lemin_answer:      ", solution["answer"])
+print("lemin_challenge_id:", solution["challenge_id"])

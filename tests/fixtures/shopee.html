@@ -1,0 +1,76 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Shopee slider mock</title>
+<style>
+  body { margin: 0; font-family: sans-serif; }
+  aside { position: fixed; left: 90px; top: 60px; width: 300px; padding: 10px; background: #fff; border: 1px solid #ccc; }
+  #stage { position: relative; width: 280px; height: 170px; }
+  #bg { width: 280px; height: 170px; display: block; }
+  #piece { position: absolute; left: 0; top: 40px; width: 44px; height: 44px; }
+  #track { position: relative; width: 272px; height: 40px; background: #eee; margin-top: 8px; }
+  #handle { position: absolute; left: 0; top: 0; width: 40px; height: 40px; background: #ee4d2d; }
+</style>
+</head>
+<body>
+<p id="status">pending</p>
+<!--
+  Mock of Shopee's modal puzzle (aside[aria-modal] with canvas[draggable]
+  images and a translateX handle). Canvases are drawn at 2x so image pixels
+  differ from CSS pixels, and the piece follows a curved, non-linear path.
+  Query: gap (true gap centre, image px), reject=N, onreject=same|new.
+-->
+<aside aria-modal="true">
+  <div id="stage">
+    <canvas id="bg" draggable="false" width="560" height="340"></canvas>
+    <canvas id="piece" draggable="true" width="88" height="88"></canvas>
+  </div>
+  <div id="track"><div id="handle" style="transform: translateX(0px);"></div></div>
+  <button aria-label="See a new challenge" id="refresh">new</button>
+</aside>
+<script>
+const P = new URLSearchParams(location.search);
+const M = window.MOCK = { gap: +(P.get('gap') || 380), reject: +(P.get('reject') || 0),
+  onreject: P.get('onreject') || 'same', round: 0, log: [] };
+const bg = document.getElementById('bg'), piece = document.getElementById('piece');
+const handle = document.getElementById('handle'), aside = document.querySelector('aside');
+const DRAG = 272 - 40, START = 22;  // piece centre starts at 22 CSS px
+function draw() {
+  const g = bg.getContext('2d');
+  g.fillStyle = `hsl(${(M.round * 83 + 20) % 360},55%,55%)`; g.fillRect(0, 0, 560, 340);
+  g.fillStyle = '#222'; g.font = '28px sans-serif'; g.fillText('puzzle ' + M.round + ' ' + Math.random(), 20, 300);
+  const p = piece.getContext('2d'); p.fillStyle = '#fc0'; p.fillRect(0, 0, 88, 88);
+  reset();
+}
+function reset() { handle.style.transform = 'translateX(0px)'; place(0); }
+// Curved, non-linear gearing between handle offset and piece centre (CSS px).
+const centerAt = (off) => START + 0.85 * off + 0.0012 * off * off;
+function place(off) {
+  const cx = centerAt(off);
+  piece.style.left = (cx - 22) + 'px';
+  piece.style.top = (40 + 18 * Math.sin(off / DRAG * Math.PI)) + 'px';
+}
+piece.addEventListener('dragstart', (e) => e.preventDefault());
+let down = null;
+handle.addEventListener('mousedown', (e) => { down = { x: e.clientX }; });
+document.addEventListener('mousemove', (e) => {
+  if (!down) return;
+  const off = Math.max(0, Math.min(DRAG, e.clientX - down.x));
+  handle.style.transform = `translateX(${off}px)`; place(off);
+});
+document.addEventListener('mouseup', (e) => {
+  if (!down) return;
+  const off = Math.max(0, Math.min(DRAG, e.clientX - down.x)); down = null;
+  const centerImg = centerAt(off) * 2;              // canvas is 2x
+  M.tries = (M.tries || 0) + 1;
+  const ok = Math.abs(centerImg - M.gap) <= 6 && M.tries > M.reject;
+  M.log.push({ round: M.round, centerImg, ok });
+  if (ok) { aside.remove(); document.getElementById('status').textContent = 'solved'; return; }
+  setTimeout(() => { if (M.onreject === 'new') { M.round += 1; draw(); } else reset(); }, 250);
+});
+document.getElementById('refresh').addEventListener('click', () => { M.log.push({ refresh: true }); M.round += 1; draw(); });
+draw();
+</script>
+</body>
+</html>

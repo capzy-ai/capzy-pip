@@ -1,0 +1,127 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>TikTok captcha mock</title>
+<style>
+  body { margin: 0; font-family: sans-serif; }
+  #captcha-verify-container-main-page { position: fixed; left: 80px; top: 40px; width: 380px; padding: 12px; background: #fff; border: 1px solid #ccc; }
+  #imgs { position: relative; display: flex; justify-content: center; align-items: center; height: 220px; }
+  #imgs img { display: block; }
+  #inner { position: absolute; }
+  #piece { position: absolute; top: 40px; left: 0; }
+  .track { position: relative; width: 340px; height: 40px; background: #eee; border-radius: 20px; margin-top: 8px; }
+  #drag { position: absolute; left: 0; top: 0; }
+  #captcha_slide_button { width: 64px; height: 40px; }
+</style>
+</head>
+<body>
+<p id="status">pending</p>
+<!--
+  Mock of TikTok's captcha widget, structurally matching the live DOM
+  (root id, #captcha_slide_button inside a draggable wrapper, refresh button).
+  Query: type=whirl|slide|3d, angle (whirl answer), prop (slide answer),
+  reject=N (reject the first N answers), onreject=new|same.
+  window.MOCK.log records every verdict for the test to inspect.
+-->
+<div id="captcha-verify-container-main-page" aria-modal="true" role="main">
+  <div><span id="instruction"></span></div>
+  <div id="imgs"></div>
+  <div class="track" id="track"><div draggable="true" id="drag" style="transform: translateX(0px);"><button id="captcha_slide_button">&gt;</button></div></div>
+  <div><button id="captcha_refresh_button">refresh</button><button id="confirm" disabled>Confirm</button></div>
+</div>
+<script>
+const P = new URLSearchParams(location.search);
+const M = window.MOCK = { type: P.get('type') || 'whirl', angle: +(P.get('angle') || 120),
+  prop: +(P.get('prop') || 0.5), reject: +(P.get('reject') || 0), onreject: P.get('onreject') || 'new',
+  round: 0, log: [], clicks: [] };
+const root = document.getElementById('captcha-verify-container-main-page');
+const imgs = document.getElementById('imgs');
+const track = document.getElementById('track');
+const drag = document.getElementById('drag');
+const btn = document.getElementById('captcha_slide_button');
+const confirmBtn = document.getElementById('confirm');
+const TRAVEL = 340 - 64;
+
+function picture(w, h, seed) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.fillStyle = `hsl(${(seed * 67) % 360},60%,60%)`; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#123'; g.font = '20px sans-serif'; g.fillText('round ' + seed + ' ' + Math.random(), 8, 30);
+  return c.toDataURL('image/png');
+}
+function img(src, w, h, id) {
+  const el = document.createElement('img'); el.src = src; el.width = w; el.height = h;
+  el.draggable = false; if (id) el.id = id; return el;
+}
+let piece = null, inner = null, pieceStart = 0, scene = null;
+function render() {
+  imgs.innerHTML = ''; drag.style.transform = 'translateX(0px)'; M.clicks = [];
+  confirmBtn.disabled = true;
+  const s = M.round + 1;
+  if (M.type === 'whirl') {
+    document.getElementById('instruction').textContent = 'Drag the slider to fit the puzzle';
+    imgs.appendChild(img(picture(347, 347, s), 210, 210));
+    inner = img(picture(211, 211, s + 100), 128, 128, 'inner'); imgs.appendChild(inner);
+    track.style.display = ''; confirmBtn.style.display = 'none';
+  } else if (M.type === 'slide') {
+    document.getElementById('instruction').textContent = 'Drag the puzzle piece into place';
+    imgs.appendChild(img(picture(552, 344, s), 340, 212));
+    piece = img(picture(110, 110, s + 50), 68, 68, 'piece'); piece.style.left = '20px';
+    imgs.appendChild(piece);
+    track.style.display = ''; confirmBtn.style.display = 'none';
+  } else {
+    document.getElementById('instruction').textContent = 'Select 2 objects that are the same shape';
+    scene = img(picture(552, 344, s), 340, 212, 'scene'); imgs.appendChild(scene);
+    track.style.display = 'none'; confirmBtn.style.display = '';
+    scene.addEventListener('mousedown', (e) => {
+      const r = scene.getBoundingClientRect();
+      M.clicks.push([(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]);
+      if (M.clicks.length >= 2) confirmBtn.disabled = false;
+    });
+  }
+  if (piece) pieceStart = piece.getBoundingClientRect().left + 34;
+}
+function verdict(ok, detail) {
+  M.log.push(Object.assign({ round: M.round, ok }, detail));
+  if (ok && M.round >= M.reject) { root.remove(); document.getElementById('status').textContent = 'solved'; return; }
+  M.round += 1;
+  if (M.onreject === 'new') setTimeout(render, 300);
+  else { drag.style.transform = 'translateX(0px)'; if (piece) piece.style.left = '20px'; }
+}
+// The piece is geared to the handle non-linearly, like the real widget,
+// so only a closed-loop drag lands it precisely.
+const pieceOffset = (off) => 1.18 * off + 0.0009 * off * off;
+// Like the real widget, cancel the native HTML5 drag the draggable wrapper would start.
+drag.addEventListener('dragstart', (e) => e.preventDefault());
+let down = null;
+btn.addEventListener('mousedown', (e) => { down = { x: e.clientX }; });
+document.addEventListener('mousemove', (e) => {
+  if (!down) return;
+  const off = Math.max(0, Math.min(TRAVEL, e.clientX - down.x));
+  drag.style.transform = `translateX(${off}px)`;
+  if (M.type === 'whirl' && inner) inner.style.transform = `rotate(${off / TRAVEL * 360}deg)`;
+  if (M.type === 'slide' && piece) piece.style.left = (20 + pieceOffset(off)) + 'px';
+});
+document.addEventListener('mouseup', (e) => {
+  if (!down) return;
+  const off = Math.max(0, Math.min(TRAVEL, e.clientX - down.x)); down = null;
+  if (M.type === 'whirl') {
+    const want = TRAVEL * M.angle / 360;
+    verdict(Math.abs(off - want) <= 4, { off, want });
+  } else if (M.type === 'slide') {
+    const center = piece.getBoundingClientRect().left + 34;
+    const want = pieceStart + M.prop * 340;
+    verdict(Math.abs(center - want) <= 3, { center, want });
+  }
+});
+document.getElementById('captcha_refresh_button').addEventListener('click', () => { M.log.push({ refresh: true }); render(); });
+confirmBtn.addEventListener('click', () => {
+  const ok = M.clicks.length === 2 && Math.hypot(M.clicks[0][0] - 0.25, M.clicks[0][1] - 0.5) < 0.04
+    && Math.hypot(M.clicks[1][0] - 0.75, M.clicks[1][1] - 0.5) < 0.04;
+  verdict(ok, { clicks: M.clicks.slice() });
+});
+render();
+</script>
+</body>
+</html>

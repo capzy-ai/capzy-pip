@@ -1,38 +1,32 @@
-"""Solve Tencent Captcha.
+"""Solve Tencent Captcha (T-Captcha) and get the ticket and randstr.
 
-Run with:
+Tencent Captcha is the widget used across QQ, WeChat and other Tencent-backed
+sites; the page initializes it with a numeric app id (aid). Use
+TencentTaskProxyLess by default; set CAPZY_PROXY to use your own proxy.
+
+Run:
     pip install capzy
+    export CAPZY_API_KEY="capzy_..."
     python tencent.py
 """
 
+import os
+
 from capzy import CapzyClient
 
-capzy = CapzyClient("capzy_xxxxxxxxxxxxxxxxxxxxxxxx")
+PROXY = os.environ.get("CAPZY_PROXY")  # optional: "http://user:pass@host:port"
 
-
-# ── 1. Proxyless (recommended — we handle the upstream routing) ─────────
-
-solution = capzy.solve(
-    type="TencentTaskProxyLess",
-    website_url="https://example.com",
-    app_id="2003319081",        # aid from the captcha widget
-)
-
-print("ticket (proxyless): ", solution["ticket"])
-print("randstr (proxyless):", solution["randstr"])
-
-
-# ── 2. Through your own proxy ────────────────────────────────────────────
+capzy = CapzyClient()  # reads CAPZY_API_KEY
 
 solution = capzy.solve(
-    type="TencentTask",
-    website_url="https://example.com",
-    app_id="2003319081",
-    proxy_type="http",
-    proxy_address="123.45.67.89",
-    proxy_port=8080,
-    proxy_login="user",
-    proxy_password="pass",
+    type="TencentTask" if PROXY else "TencentTaskProxyLess",
+    proxy=PROXY,
+    website_url="https://example.com/login",
+    app_id="190000000",  # the aid passed to new TencentCaptcha(...)
+    # captchaScript="https://example.com/TCaptcha.js",  # only if the site loads its own SDK copy
 )
 
-print("ticket (via proxy):", solution["ticket"])
+# Send ticket and randstr to the site's verify request, as its own callback
+# would.
+print("ticket: ", solution["ticket"])
+print("randstr:", solution["randstr"])

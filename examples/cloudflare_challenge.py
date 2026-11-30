@@ -1,27 +1,38 @@
-"""Solve a Cloudflare JS challenge page (the interstitial, not Turnstile).
+"""Solve a Cloudflare challenge page and get the cf_clearance cookie.
 
-Returns the cookies + user-agent you should replay on subsequent
-requests. A proxy is required — the challenge token is bound to the
-egress IP, so the IP you solve from must match the IP you use after.
+This is the full-page "Just a moment..." interstitial, not the Turnstile
+widget (see cloudflare_turnstile.py). cf_clearance is bound to the IP and
+User-Agent that solved it, so AntiCloudflareTask always runs through your own
+proxy and you replay with that same proxy and User-Agent.
 
-Run with:
+Run:
     pip install capzy
+    export CAPZY_API_KEY="capzy_..."
+    export CAPZY_PROXY="http://user:pass@host:port"
     python cloudflare_challenge.py
 """
 
+import os
+import sys
+
 from capzy import CapzyClient
 
-capzy = CapzyClient("capzy_xxxxxxxxxxxxxxxxxxxxxxxx")
+PROXY = os.environ.get("CAPZY_PROXY")
+if not PROXY:
+    sys.exit("Set CAPZY_PROXY=http://user:pass@host:port. "
+             "cf_clearance only works from the IP that solved it.")
+
+capzy = CapzyClient()  # reads CAPZY_API_KEY
 
 solution = capzy.solve(
     type="AntiCloudflareTask",
-    website_url="https://example.com",
-    proxy_type="http",          # http | https | socks4 | socks5
-    proxy_address="123.45.67.89",
-    proxy_port=8080,
-    proxy_login="user",         # optional
-    proxy_password="pass",      # optional
+    proxy=PROXY,
+    website_url="https://example.com/",
+    # user_agent="Mozilla/5.0 ...",  # optional: solve with the UA you will replay with
 )
 
-print("cookies:   ", solution.get("cookies"))
-print("user-agent:", solution.get("userAgent"))
+# Send these cookies (a name -> value map that includes cf_clearance) with
+# the returned User-Agent, through the same proxy.
+print("cf_clearance:", solution["token"])
+print("cookies:     ", solution["cookies"])
+print("userAgent:   ", solution["userAgent"])

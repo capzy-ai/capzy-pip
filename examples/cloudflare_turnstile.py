@@ -1,49 +1,32 @@
-"""Solve Cloudflare Turnstile and print the token.
+"""Solve Cloudflare Turnstile and get the response token.
 
-Drop the returned `token` into the `cf-turnstile-response` form field
-on the target page (or into the JS `data-callback`).
+Turnstile is Cloudflare's embeddable captcha widget. Use
+AntiTurnstileTaskProxyLess by default; set CAPZY_PROXY to solve through your
+own proxy when the site checks that the token comes from your IP.
 
-Run with:
+Run:
     pip install capzy
+    export CAPZY_API_KEY="capzy_..."
     python cloudflare_turnstile.py
 """
 
+import os
+
 from capzy import CapzyClient
 
-# Grab your key at https://capzy.ai/dashboard
-# New accounts get $0.10 in free credits — ~83 Turnstile solves.
-capzy = CapzyClient("capzy_xxxxxxxxxxxxxxxxxxxxxxxx")
+PROXY = os.environ.get("CAPZY_PROXY")  # optional: "http://user:pass@host:port"
 
-
-# ── 1. Proxyless (recommended — we handle the upstream routing) ─────────
+capzy = CapzyClient()  # reads CAPZY_API_KEY
 
 solution = capzy.solve(
-    type="AntiTurnstileTaskProxyLess",
+    type="AntiTurnstileTask" if PROXY else "AntiTurnstileTaskProxyLess",
+    proxy=PROXY,
     website_url="https://example.com/login",
-    website_key="0x4AAAAAAA000000000000000000",
-    # action="login",     # optional — must match the page's data-action
-    # cdata="user-123",   # optional — server-issued cdata
+    website_key="0x4AAAAAAA...",  # data-sitekey on the widget
+    # action="login",             # optional: the widget's data-action
+    # cdata="...",                # optional: the widget's data-cdata
 )
 
-print("token (proxyless):", solution["token"])
-
-
-# ── 2. Through your own proxy ────────────────────────────────────────────
-#
-# Switch the `type` to the non-ProxyLess variant and add the proxy_* fields.
-# Use the same proxy IP for the solve AND for the request that replays the
-# token afterwards — Turnstile tokens issued against one IP are still valid
-# on others, but some integrations bind them, so keep IPs consistent.
-
-solution = capzy.solve(
-    type="AntiTurnstileTask",
-    website_url="https://example.com/login",
-    website_key="0x4AAAAAAA000000000000000000",
-    proxy_type="http",          # http | https | socks4 | socks5
-    proxy_address="123.45.67.89",
-    proxy_port=8080,
-    proxy_login="user",         # optional
-    proxy_password="pass",      # optional
-)
-
-print("token (via proxy):", solution["token"])
+# Put the token in the cf-turnstile-response form field (or pass it to the
+# widget's data-callback), then submit the form.
+print("cf-turnstile-response:", solution["token"])

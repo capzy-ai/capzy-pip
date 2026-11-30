@@ -1,40 +1,35 @@
-"""Solve CaptchaFox and print the token.
+"""Solve CaptchaFox and get the response token.
 
-Submit the returned `token` to the target's verification endpoint
-(usually as `cf-captcha-response` or via the widget's JS callback).
+CaptchaFox is a slider and checkbox widget. Its tokens are bound to the IP
+that solved them, so CaptchaFoxTask always runs through your own proxy and
+you submit the token from that same IP.
 
-Run with:
+Run:
     pip install capzy
+    export CAPZY_API_KEY="capzy_..."
+    export CAPZY_PROXY="http://user:pass@host:port"
     python captchafox.py
 """
 
+import os
+import sys
+
 from capzy import CapzyClient
 
-capzy = CapzyClient("capzy_xxxxxxxxxxxxxxxxxxxxxxxx")
+PROXY = os.environ.get("CAPZY_PROXY")
+if not PROXY:
+    sys.exit("Set CAPZY_PROXY=http://user:pass@host:port. "
+             "CaptchaFox tokens only verify from the IP that solved them.")
 
-
-# ── 1. Proxyless (recommended — we handle the upstream routing) ─────────
-
-solution = capzy.solve(
-    type="CaptchaFoxTaskProxyLess",
-    website_url="https://example.com",
-    website_key="sk_xxxxxxxxxxxxxxxxxxxxxxxx",
-)
-
-print("token (proxyless):", solution["token"])
-
-
-# ── 2. Through your own proxy ────────────────────────────────────────────
+capzy = CapzyClient()  # reads CAPZY_API_KEY
 
 solution = capzy.solve(
     type="CaptchaFoxTask",
-    website_url="https://example.com",
-    website_key="sk_xxxxxxxxxxxxxxxxxxxxxxxx",
-    proxy_type="http",
-    proxy_address="123.45.67.89",
-    proxy_port=8080,
-    proxy_login="user",
-    proxy_password="pass",
+    proxy=PROXY,
+    website_url="https://example.com/login",
+    website_key="sk_XXXXXXXXXXXXXXXXXXXXXXXX",  # data-sitekey on the widget
 )
 
-print("token (via proxy):", solution["token"])
+# Put the token in the cf-captcha-response form field (or pass it to the
+# widget's callback) and submit through the same proxy.
+print("cf-captcha-response:", solution["token"])
